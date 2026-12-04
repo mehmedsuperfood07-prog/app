@@ -69,6 +69,8 @@ export function OrderForm({
     client.salesmanId && salesmen?.some((s) => s.id === client.salesmanId) ? client.salesmanId : "",
   );
   const [error, setError] = useState<string | null>(null);
+  // The server found the same products for this store within 7 days; placing again needs a yes.
+  const [duplicate, setDuplicate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const dateFieldRef = useRef<HTMLDivElement>(null);
@@ -83,9 +85,10 @@ export function OrderForm({
       ? client.balance - alreadyCharged + totalRs - client.creditLimit
       : 0;
 
-  async function handleSubmit() {
+  async function handleSubmit(allowDuplicate = false) {
     if (submittingRef.current) return;
     setError(null);
+    setDuplicate(false);
     const items = products
       .map((p) => ({ product_id: p.id, quantity: quantities[p.id] ?? 0, unit_price: priceFor(p) }))
       .filter((i) => i.quantity > 0);
@@ -113,9 +116,11 @@ export function OrderForm({
         items,
         expectedDeliveryDate: deliveryDate,
         ...(salesmen ? { salesmanId } : {}),
+        ...(allowDuplicate ? { allowDuplicate } : {}),
       });
       if (!result.ok) {
         setError(result.error);
+        setDuplicate(result.duplicate === true);
         submittingRef.current = false;
         setSubmitting(false);
         return;
@@ -208,14 +213,25 @@ export function OrderForm({
       </div>
 
       {error && (
-        <p className="rounded-xl bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">
+        <div className="rounded-xl bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">
+          {duplicate && <TriangleAlert size={16} className="mb-0.5 mr-1.5 inline" />}
           {error}
-        </p>
+          {duplicate && (
+            <button
+              type="button"
+              onClick={() => handleSubmit(true)}
+              disabled={submitting}
+              className="mt-2 block rounded-lg border border-white/40 px-3 py-1.5 text-xs font-semibold dark:border-zinc-900/40"
+            >
+              It&apos;s a different order: place it anyway
+            </button>
+          )}
+        </div>
       )}
 
       <Button
         type="button"
-        onClick={handleSubmit}
+        onClick={() => handleSubmit()}
         disabled={submitting || totalQty === 0}
         className="w-full py-3.5"
       >

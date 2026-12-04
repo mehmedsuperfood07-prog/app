@@ -1,11 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { adminUpdateDelivery, cancelOrder, createOrderAsAdmin } from "@/lib/admin-orders";
+import {
+  adminUpdateDelivery,
+  cancelOrder,
+  createOrderAsAdmin,
+  listRecentOrdersForClient,
+  sameProducts,
+} from "@/lib/admin-orders";
 import { getCurrentProfile } from "@/lib/auth";
 import { createInvoiceForOrder } from "@/lib/invoices";
 import { isErpLinked } from "@/lib/erp";
 import { editOrder, type OrderLineInput } from "@/lib/orders";
+import { formatDateTime, formatRs } from "@/lib/format";
 import type { AdvancedStatus } from "@/lib/deliveries";
 import { ok, fail, type ActionResult } from "@/lib/actions/result";
 
@@ -35,10 +42,12 @@ export type OrderFormInput = {
   items: OrderLineInput[];
   expectedDeliveryDate: string;
   salesmanId?: string;
+  // The office confirmed it isn't the same order entered twice.
+  allowDuplicate?: boolean;
 };
 export type OrderFormResult =
   | { ok: true; orderId: string; message: string; warning?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; duplicate?: boolean };
 
 const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -47,6 +56,24 @@ export async function adminCreateOrderAction(
   clientId: string,
   input: OrderFormInput,
 ): Promise<OrderFormResult> {
+  // The same products for the same store within 7 days is most often an order already taken
+  // (a salesman's offline order typed in again). Ask before placing it.
+  if (!input.allowDuplicate) {
+    const twin = (await listRecentOrdersForClient(clientId).catch(() => [])).find((o) =>
+      sameProducts(o, input.items.filter((i) => i.quantity > 0).map((i) => i.product_id)),
+    );
+    if (twin) {
+      const where =
+        twin.status === "delivered" ? "already delivered" : twin.status === "out_for_delivery" ? "out for delivery" : "waiting for a rider";
+      return {
+        ok: false,
+        duplicate: true,
+        error: `This store already has an order with the same products, taken ${formatDateTime(twin.takenAt)}${
+          twin.salesmanName ? ` by ${twin.salesmanName}` : ""
+        } (${formatRs(twin.total)}, ${where}). If it is the same order, don't place it again.`,
+      };
+    }
+  }
   let orderId: string;
   try {
     orderId = await createOrderAsAdmin({

@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
-import { MapPin, Search, UserRound } from "lucide-react";
+import { MapPin, Search, TriangleAlert, UserRound } from "lucide-react";
 import { listClients } from "@/lib/clients";
 import { listActiveSalesmen } from "@/lib/staff";
 import { listProductsWithPricingForClient } from "@/lib/orders";
-import { formatRs } from "@/lib/format";
+import { listRecentOrdersForClient } from "@/lib/admin-orders";
+import { formatDateTime, formatRs } from "@/lib/format";
 import { PageHeader } from "@/components/mobile/page-header";
 import { CardLink } from "@/components/mobile/card";
 import { OrderForm } from "@/components/order-form";
@@ -71,10 +72,16 @@ export default async function AdminNewOrderPage({
 
   const client = clients.find((c) => c.id === clientId);
   if (!client) notFound();
-  const [products, salesmen] = await Promise.all([
+  const [products, salesmen, recent] = await Promise.all([
     listProductsWithPricingForClient(client.id),
     listActiveSalesmen(),
+    listRecentOrdersForClient(client.id).catch(() => []),
   ]);
+  const STATUS_WORDS: Record<string, string> = {
+    placed: "waiting for a rider",
+    out_for_delivery: "out for delivery",
+    delivered: "delivered",
+  };
 
   return (
     <div>
@@ -89,6 +96,25 @@ export default async function AdminNewOrderPage({
         backHref="/admin/orders/new"
         backLabel="Choose a different client"
       />
+      {recent.length > 0 && (
+        <div className="mb-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <TriangleAlert size={16} /> {client.name} already has {recent.length === 1 ? "an order" : `${recent.length} orders`} in the last 7 days
+          </p>
+          <p className="mb-2 text-xs">Check it isn&apos;t one of these before placing it again.</p>
+          <ul className="space-y-1.5">
+            {recent.map((o) => (
+              <li key={o.id} className="text-xs">
+                <a href={`/admin/orders/${o.id}`} className="font-semibold underline">
+                  {formatDateTime(o.takenAt)}
+                </a>{" "}
+                · {o.salesmanName ?? "no salesman"} · {formatRs(o.total)} · {STATUS_WORDS[o.status] ?? o.status}
+                <span className="block opacity-80">{o.items}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <OrderForm
         client={{
           name: client.name,

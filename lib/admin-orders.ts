@@ -114,6 +114,70 @@ export async function listAdminOrders(
   }));
 }
 
+// The store's orders of the last 7 days that are still live (waiting, out for delivery or
+// delivered), newest first, for the office's new-order screen: the same order entered twice
+// (a salesman's offline order typed in again by the office) was the cause of duplicate invoices
+// (ERP rule S14, 2026-12-04). sameProducts marks one with exactly the products of a new order.
+export type RecentClientOrder = {
+  id: string;
+  status: string;
+  takenAt: string;
+  salesmanName: string | null;
+  productIds: string[];
+  items: string;
+  total: number;
+};
+
+export async function listRecentOrdersForClient(clientId: string, days = 7): Promise<RecentClientOrder[]> {
+  const supabase = await createClient();
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const { data } = await supabase
+    .from("orders")
+    .select(
+      "id, status, created_at, created_offline_at, salesman_id, order_items(quantity, unit_price_at_order_time, product_id, product:products(name, variant))",
+    )
+    .eq("client_id", clientId)
+    .in("status", ["placed", "out_for_delivery", "delivered"])
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  const rows = (data ?? []) as unknown as {
+    id: string;
+    status: string;
+    created_at: string;
+    created_offline_at: string | null;
+    salesman_id: string | null;
+    order_items: {
+      quantity: number;
+      unit_price_at_order_time: number;
+      product_id: string;
+      product: { name: string; variant: string | null } | null;
+    }[];
+  }[];
+  if (rows.length === 0) return [];
+  const salesmanIds = [...new Set(rows.map((o) => o.salesman_id).filter(Boolean))] as string[];
+  const { data: profiles } = salesmanIds.length
+    ? await supabase.from("profiles").select("id, full_name").in("id", salesmanIds)
+    : { data: [] };
+  const names = new Map((profiles ?? []).map((p) => [p.id, p.full_name]));
+  return rows.map((o) => ({
+    id: o.id,
+    status: o.status,
+    takenAt: o.created_offline_at ?? o.created_at,
+    salesmanName: o.salesman_id ? (names.get(o.salesman_id) ?? null) : null,
+    productIds: [...new Set(o.order_items.map((i) => i.product_id))].sort(),
+    items: o.order_items
+      .map((i) => `${i.quantity} × ${i.product ? [i.product.name, i.product.variant].filter(Boolean).join(" ") : "product"}`)
+      .join(", "),
+    total: o.order_items.reduce((sum, i) => sum + i.quantity * i.unit_price_at_order_time, 0),
+  }));
+}
+
+export function sameProducts(order: RecentClientOrder, productIds: string[]): boolean {
+  const ids = [...new Set(productIds)].sort();
+  return ids.length === order.productIds.length && ids.every((id, i) => id === order.productIds[i]);
+}
+
 export type AdminOrderDetail = {
   id: string;
   status: string;
