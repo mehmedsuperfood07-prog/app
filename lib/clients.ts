@@ -197,3 +197,79 @@ export async function createMyClient(input: NewClientInput) {
     .insert({ ...normalizePaymentTerm(input), assigned_salesman_id: user.id });
   if (error) throw new Error(dbErrorMessage(error));
 }
+
+// A salesman corrects his own store's details (owner, 2026-12-07). Only these columns: the
+// credit terms, balance, salesman and active stay with the office, and the database refuses
+// them anyway (guard_client_update). RLS limits the update to his own stores.
+export type MyClientEdit = {
+  name: string;
+  client_category: ClientCategory;
+  client_subtype: ClientSubtype;
+  address: string | null;
+  area_id: string | null;
+  phone: string | null;
+  contact_person_name: string | null;
+  contact_person_designation: string | null;
+  contact_person_phone: string | null;
+};
+
+export async function getMyClient(id: string): Promise<ClientRecord | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("clients").select(CLIENT_COLUMNS).eq("id", id).maybeSingle();
+  return (data ?? null) as unknown as ClientRecord | null;
+}
+
+export async function updateMyClient(id: string, input: MyClientEdit) {
+  if (!input.name) throw new Error("The shop's name is required.");
+  if (!isSubtypeInCategory(input.client_category, input.client_subtype)) {
+    throw new Error("Choose a valid client type.");
+  }
+  await refuseIfSameShop(input, id);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("clients")
+    .update(input)
+    .eq("id", id)
+    .select("id");
+  if (error) throw new Error(dbErrorMessage(error));
+  if (!data || data.length === 0) {
+    throw new Error("You can only change your own shops. Ask the office to change this one.");
+  }
+}
+
+export type ClientChange = {
+  id: number;
+  client_id: string;
+  changed_at: string;
+  field: string;
+  old_value: string | null;
+  new_value: string | null;
+  changer: { full_name: string; role: string } | null;
+};
+
+// The office's view of what changed on each shop, newest first (client_changes, admin only).
+export async function listClientChanges(): Promise<{
+  byClient: Map<string, ClientChange[]>;
+  // Shops a salesman changed in the last 30 days, flagged so the office notices them.
+  editedBySalesman: Set<string>;
+}> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("client_changes")
+    .select("id, client_id, changed_at, field, old_value, new_value, changer:profiles(full_name, role)")
+    .order("changed_at", { ascending: false })
+    .limit(1000);
+  const byClient = new Map<string, ClientChange[]>();
+  const editedBySalesman = new Set<string>();
+  const since = Date.now() - 30 * 24 * 3600 * 1000;
+  for (const row of (data ?? []) as unknown as ClientChange[]) {
+    if (row.changer?.role === "salesman" && new Date(row.changed_at).getTime() >= since) {
+      editedBySalesman.add(row.client_id);
+    }
+    const list = byClient.get(row.client_id) ?? [];
+    list.push(row);
+    byClient.set(row.client_id, list);
+  }
+  return { byClient, editedBySalesman };
+}

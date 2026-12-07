@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Search, Plus, MapPin, Phone, WifiOff, Users } from "lucide-react";
+import { Search, Plus, MapPin, Phone, WifiOff, Users, Pencil } from "lucide-react";
 import { db, type CachedClient } from "@/lib/offline/db";
 import { pullLatestData } from "@/lib/offline/sync";
 import { CLIENT_SUBTYPE_LABELS } from "@/lib/constants";
@@ -30,6 +30,7 @@ export default function SalesmanHome() {
   // Captured once at mount so the message survives the URL cleanup below
   // instead of disappearing the instant the query param is replaced away.
   const [justCreated] = useState(() => searchParams.get("created") === "1");
+  const [justUpdated] = useState(() => searchParams.get("updated") === "1");
 
   useEffect(() => {
     // Best-effort: if we're offline this just fails silently and the
@@ -40,10 +41,10 @@ export default function SalesmanHome() {
   }, []);
 
   useEffect(() => {
-    if (!justCreated) return;
-    show("Client added.");
+    if (!justCreated && !justUpdated) return;
+    show(justCreated ? "Client added." : "Shop details saved.");
     router.replace("/salesman");
-  }, [justCreated, router, show]);
+  }, [justCreated, justUpdated, router, show]);
 
   const cachedClients = useLiveQuery(() => db.clients.toArray(), []);
   const clients = cachedClients ?? EMPTY_CLIENTS;
@@ -141,35 +142,36 @@ export default function SalesmanHome() {
         )}
 
         {filtered.map((c) => (
-          <CardLink key={c.id} href={`/salesman/orders/new?client=${c.id}`}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent-soft-foreground">
-                  {c.name.trim().charAt(0).toUpperCase()}
+          <div key={c.id} className="relative">
+            <CardLink href={`/salesman/orders/new?client=${c.id}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent-soft-foreground">
+                    {c.name.trim().charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 font-semibold leading-snug text-zinc-900 dark:text-zinc-50">
+                      {c.name}
+                    </p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {CLIENT_SUBTYPE_LABELS[c.client_subtype] ?? "Uncategorized"}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="line-clamp-2 font-semibold leading-snug text-zinc-900 dark:text-zinc-50">
-                    {c.name}
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                    {formatRs(c.current_balance)}
                   </p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {CLIENT_SUBTYPE_LABELS[c.client_subtype] ?? "Uncategorized"}
-                  </p>
+                  <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">balance</p>
+                  {(c.overdue ?? 0) > 0 && (
+                    <p className="text-[0.6875rem] font-semibold text-red-700 dark:text-red-400">
+                      {formatRs(c.overdue ?? 0)} late
+                    </p>
+                  )}
                 </div>
               </div>
-              <div className="shrink-0 text-right">
-                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                  {formatRs(c.current_balance)}
-                </p>
-                <p className="text-[0.6875rem] text-zinc-500 dark:text-zinc-400">balance</p>
-                {(c.overdue ?? 0) > 0 && (
-                  <p className="text-[0.6875rem] font-semibold text-red-700 dark:text-red-400">
-                    {formatRs(c.overdue ?? 0)} late
-                  </p>
-                )}
-              </div>
-            </div>
-            {(c.area_name || c.phone) && (
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-100 pt-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+              {/* Always drawn, so the Edit button below has its place on every card. */}
+              <div className="mt-3 flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-100 pt-2.5 pr-20 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
                 {c.area_name && (
                   <span className="flex items-center gap-1">
                     <MapPin size={12} /> {c.area_name}
@@ -181,8 +183,16 @@ export default function SalesmanHome() {
                   </span>
                 )}
               </div>
-            )}
-          </CardLink>
+            </CardLink>
+            {/* A sibling of the card, not inside it: a link can't sit inside another link. */}
+            <Link
+              href={`/salesman/clients/${c.id}/edit`}
+              aria-label={`Edit ${c.name}`}
+              className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full border border-zinc-200 bg-surface px-2.5 py-1 text-xs font-medium text-zinc-600 transition active:scale-95 dark:border-zinc-700 dark:text-zinc-300"
+            >
+              <Pencil size={12} /> Edit
+            </Link>
+          </div>
         ))}
       </div>
     </div>

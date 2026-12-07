@@ -7,6 +7,8 @@ import {
   updateClientRecord,
   setClientActive,
   createMyClient,
+  updateMyClient,
+  type MyClientEdit,
   type ClientInput,
   type NewClientInput,
 } from "@/lib/clients";
@@ -102,4 +104,26 @@ export async function createMyClientAction(formData: FormData): Promise<ActionRe
   }
 
   redirect("/salesman?created=1");
+}
+
+export async function updateMyClientAction(formData: FormData): Promise<ActionResult | void> {
+  const id = String(formData.get("id") ?? "");
+  const text = (key: string) => String(formData.get(key) ?? "").trim() || null;
+  try {
+    await updateMyClient(id, {
+      name: String(formData.get("name") ?? "").trim(),
+      client_category: String(formData.get("client_category") ?? "retailer") as MyClientEdit["client_category"],
+      client_subtype: String(formData.get("client_subtype") ?? "") as MyClientEdit["client_subtype"],
+      address: text("address"),
+      area_id: text("area_id"),
+      phone: text("phone"),
+      contact_person_name: text("contact_person_name"),
+      contact_person_designation: text("contact_person_designation"),
+      contact_person_phone: text("contact_person_phone"),
+    });
+  } catch (err) {
+    return fail(err, "Could not save the shop's details.");
+  }
+
+  redirect("/salesman?updated=1");
 }

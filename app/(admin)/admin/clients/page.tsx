@@ -1,8 +1,14 @@
 import { ChevronDown, Plus } from "lucide-react";
-import { listClients, CLIENT_SUBTYPE_LABELS, type ClientRecord } from "@/lib/clients";
+import {
+  listClients,
+  listClientChanges,
+  CLIENT_SUBTYPE_LABELS,
+  type ClientRecord,
+  type ClientChange,
+} from "@/lib/clients";
 import { listAreas } from "@/lib/areas";
 import { listActiveSalesmen } from "@/lib/staff";
-import { formatRs } from "@/lib/format";
+import { formatDateTime, formatRs } from "@/lib/format";
 import {
   createClientAction,
   updateClientAction,
@@ -21,10 +27,11 @@ const detailsClasses =
   "group overflow-hidden rounded-2xl border border-zinc-200/80 bg-surface shadow-sm dark:border-zinc-800";
 
 export default async function ClientsPage() {
-  const [clients, areas, salesmen] = await Promise.all([
+  const [clients, areas, salesmen, changes] = await Promise.all([
     listClients(),
     listAreas(),
     listActiveSalesmen(),
+    listClientChanges(),
   ]);
 
   const items = clients.map((c) => ({
@@ -40,7 +47,11 @@ export default async function ClientsPage() {
     ]
       .filter(Boolean)
       .join(" "),
-    node: <ClientCard client={c} areas={areas} salesmen={salesmen} />,
+    node: (
+      <ClientCard client={c} areas={areas} salesmen={salesmen} changes={changes.byClient.get(c.id) ?? []}
+        editedBySalesman={changes.editedBySalesman.has(c.id)}
+      />
+    ),
   }));
 
   return (
@@ -84,10 +95,14 @@ function ClientCard({
   client: c,
   areas,
   salesmen,
+  changes,
+  editedBySalesman,
 }: {
   client: ClientRecord;
   areas: { id: string; name: string }[];
   salesmen: { id: string; full_name: string }[];
+  changes: ClientChange[];
+  editedBySalesman: boolean;
 }) {
   const overLimit = c.credit_limit > 0 && c.current_balance > c.credit_limit;
   const usedPct =
@@ -103,6 +118,7 @@ function ClientCard({
           <div className="flex items-center gap-2">
             <span className="line-clamp-2 font-semibold leading-snug text-zinc-900 dark:text-zinc-50">{c.name}</span>
             {!c.active && <StatusPill tone="neutral">Inactive</StatusPill>}
+            {editedBySalesman && <StatusPill tone="neutral">Edited by salesman</StatusPill>}
           </div>
           <div className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
             {CLIENT_SUBTYPE_LABELS[c.client_subtype] ?? "Uncategorized"} ·{" "}
@@ -147,6 +163,7 @@ function ClientCard({
             {c.active ? "Deactivate" : "Activate"}
           </SubmitButton>
         </ActionForm>
+        {changes.length > 0 && <ChangeHistory changes={changes} />}
       </div>
     </details>
   );
@@ -231,6 +248,34 @@ function ClientFields({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// What was changed on this shop, by whom (client_changes; salesmen correct their own shops).
+function ChangeHistory({ changes }: { changes: ClientChange[] }) {
+  const shown = changes.slice(0, 15);
+  return (
+    <div className="mt-4 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        Changes to this shop
+      </p>
+      <ul className="space-y-2 text-xs">
+        {shown.map((ch) => (
+          <li key={ch.id} className="text-zinc-600 dark:text-zinc-300">
+            <span className="text-zinc-400">
+              {formatDateTime(ch.changed_at)} · {ch.changer?.full_name ?? "System"}
+            </span>
+            <br />
+            <span className="font-medium text-zinc-900 dark:text-zinc-50">{ch.field}:</span>{" "}
+            <span className="line-through decoration-zinc-400">{ch.old_value || "(empty)"}</span>{" "}
+            → {ch.new_value || "(empty)"}
+          </li>
+        ))}
+      </ul>
+      {changes.length > shown.length && (
+        <p className="mt-2 text-xs text-zinc-400">and {changes.length - shown.length} earlier changes</p>
+      )}
     </div>
   );
 }
