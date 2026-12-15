@@ -72,7 +72,11 @@ export function ActionForm({
 
   return (
     <PendingContext.Provider value={pending}>
-      <form onSubmit={handleSubmit} className={className}>
+      {/* method="post": if someone submits before the page's script has loaded
+          (a slow or broken connection), the browser sends the form itself. With
+          the default GET it would put every field, the password included, into
+          the address bar and the browser history. POST keeps them out of it. */}
+      <form method="post" onSubmit={handleSubmit} className={className}>
         {children}
       </form>
     </PendingContext.Provider>
