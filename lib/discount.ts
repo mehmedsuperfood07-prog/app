@@ -23,3 +23,15 @@ export function splitRate(listPrice: number, unitPrice: number): { rate: number;
   }
   return { rate: unitPrice, pct: 0 };
 }
+
+// Moving an order to another store, whose TP rate may differ: a line at the full TP rate, or
+// with a percentage off it, follows the new store's TP rate; a rate someone typed stays, but
+// never above it.
+export function rateForNewStore(
+  line: { rate: number; pct: number },
+  oldTp: number,
+  newTp: number,
+): { rate: number; pct: number } {
+  if (line.pct > 0 || line.rate >= oldTp) return { rate: newTp, pct: line.pct };
+  return { rate: Math.min(line.rate, newTp), pct: 0 };
+}

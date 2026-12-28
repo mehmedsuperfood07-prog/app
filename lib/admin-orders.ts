@@ -278,7 +278,7 @@ export async function getAdminOrderDetail(id: string): Promise<AdminOrderDetail 
       .select("event_type, payload, created_at")
       .eq("entity_type", "order")
       .eq("entity_id", id)
-      .in("event_type", ["order.rider_changed", "order.edited"])
+      .in("event_type", ["order.rider_changed", "order.edited", "order.store_changed"])
       .order("created_at", { ascending: true }),
   ]);
 
@@ -292,12 +292,17 @@ export async function getAdminOrderDetail(id: string): Promise<AdminOrderDetail 
     before_delivery_date: string | null;
     after_delivery_date: string | null;
     voided_invoice: { invoice_number: string } | null;
+    // On order.store_changed only.
+    before_client_name?: string;
+    after_client_name?: string;
+    before_salesman_id?: string | null;
+    after_salesman_id?: string | null;
   };
   const changes = (events ?? [])
     .filter((e) => e.event_type === "order.rider_changed")
     .map((e) => ({ at: e.created_at as string, ...(e.payload as RiderChange) }));
   const edits = (events ?? [])
-    .filter((e) => e.event_type === "order.edited")
+    .filter((e) => e.event_type === "order.edited" || e.event_type === "order.store_changed")
     .map((e) => ({ at: e.created_at as string, ...(e.payload as Edit) }));
 
   const profileIds = [
@@ -309,7 +314,7 @@ export async function getAdminOrderDetail(id: string): Promise<AdminOrderDetail 
         order.cancelled_by,
         order.placed_by,
         ...changes.flatMap((c) => [c.from_rider_id, c.to_rider_id, c.changed_by]),
-        ...edits.map((e) => e.edited_by),
+        ...edits.flatMap((e) => [e.edited_by, e.before_salesman_id, e.after_salesman_id]),
       ].filter(
         Boolean,
       ),
@@ -386,8 +391,17 @@ export async function getAdminOrderDetail(id: string): Promise<AdminOrderDetail 
       })),
       ...edits.map((e) => ({
         status: "edited",
-        label:
-          Number(e.before_total) !== Number(e.after_total)
+        label: e.after_client_name
+          ? `Store changed: ${e.before_client_name ?? "previous store"} → ${e.after_client_name}${
+              Number(e.before_total) !== Number(e.after_total)
+                ? ` (${formatRs(Number(e.before_total))} → ${formatRs(Number(e.after_total))})`
+                : ""
+            }${
+              e.after_salesman_id && e.after_salesman_id !== e.before_salesman_id
+                ? `. Counts for ${names.get(e.after_salesman_id) ?? "another salesman"} now`
+                : ""
+            }`
+          : Number(e.before_total) !== Number(e.after_total)
             ? `Order edited: ${formatRs(Number(e.before_total))} → ${formatRs(Number(e.after_total))}${
                 e.voided_invoice ? ` (invoice ${e.voided_invoice.invoice_number} voided)` : ""
               }`

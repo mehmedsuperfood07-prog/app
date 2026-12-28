@@ -2,26 +2,38 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
+import { ArrowRight, Store, TriangleAlert } from "lucide-react";
 import type { OrderFormInput, OrderFormResult } from "@/lib/actions/orders";
-import type { OrderProduct } from "@/lib/orders";
-import { clampDiscount, netRate, splitRate } from "@/lib/discount";
+import type { OrderProduct, StoreForOrder } from "@/lib/orders";
+import { clampDiscount, netRate, rateForNewStore, splitRate } from "@/lib/discount";
 import { formatRs, todayPakistanISO } from "@/lib/format";
 import { useToast } from "@/components/toast";
 import { DeliveryDateField } from "@/components/delivery-date-field";
 import { OrderProductLine } from "@/components/order-product-line";
 import { Button } from "@/components/mobile/button";
+import { StorePicker, type StoreOption } from "@/components/store-picker";
+
+// Lets an order be moved to another store when the wrong one was chosen.
+export type StoreChange = {
+  currentId: string;
+  stores: StoreOption[];
+  load: (clientId: string) => Promise<{ ok: true; store: StoreForOrder } | { ok: false; error: string }>;
+  // The office also decides who the moved order counts for; a salesman's stays his.
+  salesmen?: { id: string; full_name: string }[];
+  orderSalesmanId?: string;
+};
 
 // An online order form: the office taking a new order, or anyone editing an
 // existing one. (The salesman's own new-order screen is separate because it
 // works offline from the device's copy of the catalog.) The page binds the
 // client or order id into `action`, so this only sends the cart.
 export function OrderForm({
-  client,
-  products,
+  client: savedClient,
+  products: savedProducts,
   action,
   redirectBase,
-  salesmen,
+  salesmen: newOrderSalesmen,
+  storeChange,
   initial,
   alreadyCharged = 0,
   submitLabel = "Place order",
@@ -35,6 +47,7 @@ export function OrderForm({
   redirectBase: string;
   // Shown as a "Counts for salesman" picker when given (the office's new order).
   salesmen?: { id: string; full_name: string }[];
+  storeChange?: StoreChange;
   initial?: {
     lines: { productId: string; quantity: number; unitPrice: number }[];
     deliveryDate: string | null;
@@ -49,13 +62,26 @@ export function OrderForm({
 }) {
   const router = useRouter();
   const { show } = useToast();
+  // The store the order is being moved to, with its terms and prices.
+  const [moved, setMoved] = useState<StoreForOrder | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [storeError, setStoreError] = useState<string | null>(null);
+  // The rates as they were for the order's own store, to work the new store's out from.
+  const [ratesBefore, setRatesBefore] = useState<{
+    prices: Record<string, number>;
+    discounts: Record<string, number>;
+  } | null>(null);
+  const client = moved?.client ?? savedClient;
+  const products = moved?.products ?? savedProducts;
+  const salesmen = newOrderSalesmen ?? (moved ? storeChange?.salesmen : undefined);
   const [quantities, setQuantities] = useState<Record<string, number>>(() =>
     Object.fromEntries((initial?.lines ?? []).map((l) => [l.productId, l.quantity])),
   );
   // A saved order keeps only its final rate; read it back as a percentage off the list price
   // where it is one, so the form opens showing what was given.
   const split = (l: { productId: string; unitPrice: number }) =>
-    splitRate(products.find((p) => p.id === l.productId)?.price ?? 0, l.unitPrice);
+    splitRate(savedProducts.find((p) => p.id === l.productId)?.price ?? 0, l.unitPrice);
   const [prices, setPrices] = useState<Record<string, number>>(() =>
     Object.fromEntries((initial?.lines ?? []).map((l) => [l.productId, split(l).rate])),
   );
@@ -66,7 +92,7 @@ export function OrderForm({
   const [deliveryDate, setDeliveryDate] = useState(initialDate);
   const [dateMissing, setDateMissing] = useState(false);
   const [salesmanId, setSalesmanId] = useState(
-    client.salesmanId && salesmen?.some((s) => s.id === client.salesmanId) ? client.salesmanId : "",
+    savedClient.salesmanId && newOrderSalesmen?.some((s) => s.id === savedClient.salesmanId) ? savedClient.salesmanId : "",
   );
   const [error, setError] = useState<string | null>(null);
   // The server found the same products for this store within 7 days; placing again needs a yes.
@@ -82,8 +108,91 @@ export function OrderForm({
   const totalRs = products.reduce((sum, p) => sum + (quantities[p.id] ?? 0) * priceFor(p), 0);
   const overBy =
     client.creditLimit > 0 && totalQty > 0
-      ? client.balance - alreadyCharged + totalRs - client.creditLimit
+      ? client.balance - (moved ? 0 : alreadyCharged) + totalRs - client.creditLimit
       : 0;
+
+  // Many shops share a name, so a store is always shown with its area and address.
+  const placeOf = (id?: string) => {
+    const s = storeChange?.stores.find((x) => x.id === id);
+    return s ? [s.areaName ?? "No area", s.address].filter(Boolean).join(" · ") : "";
+  };
+  const savedTp = (id: string) => savedProducts.find((p) => p.id === id)?.price ?? 0;
+  const savedTotal = (initial?.lines ?? []).reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+  // Lines whose rate isn't what it was for the order's own store.
+  const rateChanges =
+    moved && ratesBefore
+      ? products
+          .filter((p) => (quantities[p.id] ?? 0) > 0)
+          .map((p) => {
+            const tp = savedTp(p.id);
+            const before = ratesBefore;
+            return {
+              id: p.id,
+              name: p.variant ? `${p.name} — ${p.variant}` : p.name,
+              from: netRate(Math.min(before.prices[p.id] ?? tp, tp), before.discounts[p.id] ?? 0),
+              to: priceFor(p),
+            };
+          })
+          .filter((c) => c.from !== c.to)
+      : [];
+
+  function keepSavedStore() {
+    if (ratesBefore) {
+      setPrices(ratesBefore.prices);
+      setDiscounts(ratesBefore.discounts);
+      setRatesBefore(null);
+    }
+    setMoved(null);
+    setPicking(false);
+    setStoreError(null);
+    setError(null);
+    setDuplicate(false);
+  }
+
+  async function pickStore(id: string) {
+    if (!storeChange || openingId) return;
+    setStoreError(null);
+    setOpeningId(id);
+    try {
+      const result = await storeChange.load(id);
+      if (!result.ok) {
+        setStoreError(result.error);
+        return;
+      }
+      const before = ratesBefore ?? { prices, discounts };
+      setRatesBefore(before);
+      const nextPrices: Record<string, number> = {};
+      const nextDiscounts: Record<string, number> = {};
+      for (const p of result.store.products) {
+        const tp = savedTp(p.id);
+        const next = rateForNewStore(
+          { rate: before.prices[p.id] ?? tp, pct: before.discounts[p.id] ?? 0 },
+          tp,
+          p.price,
+        );
+        nextPrices[p.id] = next.rate;
+        nextDiscounts[p.id] = next.pct;
+      }
+      setPrices(nextPrices);
+      setDiscounts(nextDiscounts);
+      setMoved(result.store);
+      const listed = (sid?: string | null) => !!sid && !!storeChange.salesmen?.some((s) => s.id === sid);
+      setSalesmanId(
+        listed(result.store.client.salesmanId)
+          ? result.store.client.salesmanId!
+          : listed(storeChange.orderSalesmanId)
+            ? storeChange.orderSalesmanId!
+            : "",
+      );
+      setPicking(false);
+      setError(null);
+      setDuplicate(false);
+    } catch {
+      setStoreError("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setOpeningId(null);
+    }
+  }
 
   async function handleSubmit(allowDuplicate = false) {
     if (submittingRef.current) return;
@@ -116,6 +225,7 @@ export function OrderForm({
         items,
         expectedDeliveryDate: deliveryDate,
         ...(salesmen ? { salesmanId } : {}),
+        ...(moved ? { clientId: moved.client.id } : {}),
         ...(allowDuplicate ? { allowDuplicate } : {}),
       });
       if (!result.ok) {
@@ -140,6 +250,81 @@ export function OrderForm({
 
   return (
     <div className="space-y-3">
+      {storeChange && (
+        <div
+          className={`rounded-2xl border bg-surface p-3.5 shadow-sm ${
+            moved ? "border-accent/40 bg-accent/5" : "border-zinc-200/80 dark:border-zinc-800"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <Store size={18} className="shrink-0 text-accent" />
+            <div className="min-w-0 flex-1 text-sm">
+              {moved && (
+                <p className="mb-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  From <span className="line-through">{savedClient.name}</span> · {placeOf(storeChange.currentId)}
+                </p>
+              )}
+              <p className="font-semibold text-zinc-900 dark:text-zinc-50">
+                {moved && <ArrowRight size={14} className="mr-1.5 inline" aria-label="Moved to" />}
+                {client.name}
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">{placeOf(moved?.client.id ?? storeChange.currentId)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => (picking ? setPicking(false) : setPicking(true))}
+              disabled={submitting}
+              className="shrink-0 rounded-full border border-zinc-300 px-3.5 py-2 text-xs font-semibold text-zinc-700 active:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:active:bg-zinc-900"
+            >
+              {picking ? "Close" : "Change store"}
+            </button>
+          </div>
+          {picking && (
+            <div className="mt-3 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+              <StorePicker
+                stores={storeChange.stores.filter((s) => s.id !== storeChange.currentId && s.id !== moved?.client.id)}
+                busyId={openingId}
+                onPick={pickStore}
+              />
+              {storeError && <p className="mt-2 text-sm font-medium text-zinc-900 dark:text-zinc-50">{storeError}</p>}
+            </div>
+          )}
+          {moved && !picking && (
+            <div className="mt-3 space-y-2 border-t border-zinc-100 pt-3 text-sm text-zinc-700 dark:border-zinc-800 dark:text-zinc-300">
+              {rateChanges.length > 0 ? (
+                <>
+                  <p>Rates for this store are different:</p>
+                  <ul className="space-y-1">
+                    {rateChanges.map((c) => (
+                      <li key={c.id} className="flex justify-between gap-3">
+                        <span className="min-w-0">{c.name}</span>
+                        <span className="shrink-0 font-semibold">
+                          {formatRs(c.from)} → {formatRs(c.to)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p>The rates are the same for this store.</p>
+              )}
+              <p>
+                Total {formatRs(savedTotal)} → <b>{formatRs(totalRs)}</b>
+              </p>
+              {storeChange.salesmen && (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  If a delivery challan was already made, it is cancelled and a new one is made for this store. Print the
+                  new one from the ERP.
+                </p>
+              )}
+              <button type="button" onClick={keepSavedStore} disabled={submitting} className="text-xs font-semibold underline">
+                Undo: keep the first store
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {overBy > 0 && (
         <div
           role="status"
@@ -147,8 +332,8 @@ export function OrderForm({
         >
           <TriangleAlert size={17} className="mt-0.5 shrink-0" />
           <span>
-            This order takes {client.name} <b>{formatRs(overBy)}</b> over their credit limit. You can
-            still save it.
+            This order takes {client.name} <b>{formatRs(overBy)}</b> over their credit limit.{" "}
+            {moved ? "If a challan was already made, it needs approval first." : "You can still save it."}
           </span>
         </div>
       )}
@@ -204,7 +389,7 @@ export function OrderForm({
               {salesmen.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.full_name}
-                  {s.id === client.salesmanId ? " (client's salesman)" : ""}
+                  {s.id === client.salesmanId ? (moved ? " (store's salesman)" : " (client's salesman)") : ""}
                 </option>
               ))}
             </select>
@@ -223,7 +408,7 @@ export function OrderForm({
               disabled={submitting}
               className="mt-2 block rounded-lg border border-white/40 px-3 py-1.5 text-xs font-semibold dark:border-zinc-900/40"
             >
-              It&apos;s a different order: place it anyway
+              It&apos;s a different order: {storeChange ? "move it anyway" : "place it anyway"}
             </button>
           )}
         </div>
@@ -232,7 +417,7 @@ export function OrderForm({
       <Button
         type="button"
         onClick={() => handleSubmit()}
-        disabled={submitting || totalQty === 0}
+        disabled={submitting || openingId !== null || totalQty === 0}
         className="w-full py-3.5"
       >
         {submitting

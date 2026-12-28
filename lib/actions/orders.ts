@@ -11,7 +11,7 @@ import {
 import { getCurrentProfile } from "@/lib/auth";
 import { createInvoiceForOrder } from "@/lib/invoices";
 import { isErpLinked } from "@/lib/erp";
-import { editOrder, type OrderLineInput } from "@/lib/orders";
+import { editOrder, getOrderForEditing, getStoreForOrder, type OrderLineInput, type StoreForOrder } from "@/lib/orders";
 import { formatDateTime, formatRs } from "@/lib/format";
 import type { AdvancedStatus } from "@/lib/deliveries";
 import { ok, fail, type ActionResult } from "@/lib/actions/result";
@@ -42,6 +42,8 @@ export type OrderFormInput = {
   items: OrderLineInput[];
   expectedDeliveryDate: string;
   salesmanId?: string;
+  // Editing only: move the order to this store.
+  clientId?: string;
   // The office confirmed it isn't the same order entered twice.
   allowDuplicate?: boolean;
 };
@@ -52,6 +54,19 @@ export type OrderFormResult =
 const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
 
+// The store's order of the last 7 days with the same products, as a question before saving.
+async function sameOrderQuestion(clientId: string, items: OrderLineInput[], exceptOrderId?: string): Promise<string | null> {
+  const twin = (await listRecentOrdersForClient(clientId).catch(() => [])).find(
+    (o) => o.id !== exceptOrderId && sameProducts(o, items.filter((i) => i.quantity > 0).map((i) => i.product_id)),
+  );
+  if (!twin) return null;
+  const where =
+    twin.status === "delivered" ? "already delivered" : twin.status === "out_for_delivery" ? "out for delivery" : "waiting for a rider";
+  return `This store already has an order with the same products, taken ${formatDateTime(twin.takenAt)}${
+    twin.salesmanName ? ` by ${twin.salesmanName}` : ""
+  } (${formatRs(twin.total)}, ${where}).`;
+}
+
 export async function adminCreateOrderAction(
   clientId: string,
   input: OrderFormInput,
@@ -59,19 +74,9 @@ export async function adminCreateOrderAction(
   // The same products for the same store within 7 days is most often an order already taken
   // (a salesman's offline order typed in again). Ask before placing it.
   if (!input.allowDuplicate) {
-    const twin = (await listRecentOrdersForClient(clientId).catch(() => [])).find((o) =>
-      sameProducts(o, input.items.filter((i) => i.quantity > 0).map((i) => i.product_id)),
-    );
-    if (twin) {
-      const where =
-        twin.status === "delivered" ? "already delivered" : twin.status === "out_for_delivery" ? "out for delivery" : "waiting for a rider";
-      return {
-        ok: false,
-        duplicate: true,
-        error: `This store already has an order with the same products, taken ${formatDateTime(twin.takenAt)}${
-          twin.salesmanName ? ` by ${twin.salesmanName}` : ""
-        } (${formatRs(twin.total)}, ${where}). If it is the same order, don't place it again.`,
-      };
+    const question = await sameOrderQuestion(clientId, input.items);
+    if (question) {
+      return { ok: false, duplicate: true, error: `${question} If it is the same order, don't place it again.` };
     }
   }
   let orderId: string;
@@ -91,15 +96,37 @@ export async function adminCreateOrderAction(
   return { ok: true, orderId, message: "Order placed." };
 }
 
+// The store picker on the edit form: the chosen store's terms and prices.
+export async function storeForOrderAction(
+  orderId: string,
+  clientId: string,
+): Promise<{ ok: true; store: StoreForOrder } | { ok: false; error: string }> {
+  try {
+    if (!(await getOrderForEditing(orderId))) throw new Error("Order not found.");
+    return { ok: true, store: await getStoreForOrder(orderId, clientId) };
+  } catch (err) {
+    return { ok: false, error: errorText(err, "Could not open that store.") };
+  }
+}
+
 export async function editOrderAction(
   orderId: string,
   input: OrderFormInput,
 ): Promise<OrderFormResult> {
+  // Moving an order to a store that already has the same one would deliver it twice.
+  if (input.clientId && !input.allowDuplicate) {
+    const question = await sameOrderQuestion(input.clientId, input.items, orderId);
+    if (question) {
+      return { ok: false, duplicate: true, error: `${question} If it is the same order, cancel this one instead.` };
+    }
+  }
   let result: Awaited<ReturnType<typeof editOrder>>;
   try {
     result = await editOrder(orderId, {
       items: input.items,
       expectedDeliveryDate: input.expectedDeliveryDate,
+      clientId: input.clientId,
+      salesmanId: input.salesmanId,
     });
   } catch (err) {
     return { ok: false, error: errorText(err, "Could not save the changes.") };
@@ -114,7 +141,11 @@ export async function editOrderAction(
   return {
     ok: true,
     orderId,
-    message: result.newInvoice ? "Order updated — new invoice generated." : "Order updated.",
+    message: result.movedTo
+      ? `Order moved to ${result.movedTo}.`
+      : result.newInvoice
+        ? "Order updated — new invoice generated."
+        : "Order updated.",
     warning: result.invoiceWarning ?? undefined,
   };
 }

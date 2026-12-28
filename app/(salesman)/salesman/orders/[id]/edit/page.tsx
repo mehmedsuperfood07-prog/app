@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOrderForEditing } from "@/lib/orders";
-import { editOrderAction } from "@/lib/actions/orders";
+import { listMyClients } from "@/lib/clients";
+import { editOrderAction, storeForOrderAction } from "@/lib/actions/orders";
 import { PageHeader } from "@/components/mobile/page-header";
 import { Card } from "@/components/mobile/card";
 import { OrderForm } from "@/components/order-form";
@@ -42,6 +43,8 @@ export default async function SalesmanEditOrderPage({
     );
   }
 
+  const stores = await listMyClients({});
+
   return (
     <div>
       {header}
@@ -52,6 +55,18 @@ export default async function SalesmanEditOrderPage({
           creditLimit: order.client.creditLimit,
         }}
         products={order.products}
+        storeChange={{
+          currentId: order.client.id,
+          stores: stores.map((c) => ({
+            id: c.id,
+            name: c.name,
+            areaName: c.area?.name ?? null,
+            address: c.address,
+            phone: c.phone,
+            salesmanName: null,
+          })),
+          load: storeForOrderAction.bind(null, id),
+        }}
         initial={{ lines: order.lines, deliveryDate: order.expectedDeliveryDate }}
         action={editOrderAction.bind(null, id)}
         redirectBase="/salesman/orders/"

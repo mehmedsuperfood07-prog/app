@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOrderForEditing } from "@/lib/orders";
-import { editOrderAction } from "@/lib/actions/orders";
+import { listClients } from "@/lib/clients";
+import { listActiveSalesmen } from "@/lib/staff";
+import { editOrderAction, storeForOrderAction } from "@/lib/actions/orders";
 import { formatRs } from "@/lib/format";
 import { PageHeader } from "@/components/mobile/page-header";
 import { Card } from "@/components/mobile/card";
@@ -41,6 +43,8 @@ export default async function AdminEditOrderPage({
     );
   }
 
+  const [clients, salesmen] = await Promise.all([listClients(), listActiveSalesmen()]);
+
   return (
     <div>
       {header}
@@ -59,6 +63,22 @@ export default async function AdminEditOrderPage({
           creditLimit: order.client.creditLimit,
         }}
         products={order.products}
+        storeChange={{
+          currentId: order.client.id,
+          stores: clients
+            .filter((c) => c.active)
+            .map((c) => ({
+              id: c.id,
+              name: c.name,
+              areaName: c.area?.name ?? null,
+              address: c.address,
+              phone: c.phone,
+              salesmanName: c.salesman?.full_name ?? "No salesman",
+            })),
+          load: storeForOrderAction.bind(null, id),
+          salesmen,
+          orderSalesmanId: order.salesmanId,
+        }}
         initial={{ lines: order.lines, deliveryDate: order.expectedDeliveryDate }}
         alreadyCharged={order.invoice?.amount ?? 0}
         action={editOrderAction.bind(null, id)}
