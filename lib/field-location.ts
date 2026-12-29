@@ -15,7 +15,8 @@ export function readLocation(lat: unknown, lng: unknown, accuracy: unknown): Fie
 
 // Keeps where an order was taken or handed over, for the ERP's Field check-ins. It must never
 // stop the order or the delivery, so a failure is only logged.
-export async function recordFieldLocation(kind: "order" | "delivery", orderId: string, at: FieldLocation | null): Promise<void> {
+// `mocked`: the Android app says the place came from a fake-location app.
+export async function recordFieldLocation(kind: "order" | "delivery", orderId: string, at: FieldLocation | null, mocked = false): Promise<void> {
   if (!at) return;
   try {
     const supabase = await createClient();
@@ -25,6 +26,7 @@ export async function recordFieldLocation(kind: "order" | "delivery", orderId: s
       p_lat: at.latitude,
       p_lng: at.longitude,
       p_accuracy: at.accuracy,
+      ...(mocked ? { p_mocked: true } : {}),
     });
     if (error) console.error("[location] not saved:", error.message);
   } catch (err) {

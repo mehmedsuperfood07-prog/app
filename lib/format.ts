@@ -75,8 +75,6 @@ const deliveryDateFmt = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
-const isoDateFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
-
 function isoToUtcDate(iso: string): Date {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day));
@@ -84,7 +82,8 @@ function isoToUtcDate(iso: string): Date {
 
 // Today's date in Pakistan, as "YYYY-MM-DD".
 export function todayPakistanISO(now: Date = new Date()): string {
-  return isoDateFmt.format(now);
+  // From the clock itself, not a language's date format: phones differ in those.
+  return new Date(now.getTime() + PKT_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 export function addDaysToISODate(iso: string, days: number): string {

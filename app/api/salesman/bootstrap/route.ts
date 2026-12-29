@@ -16,13 +16,7 @@ export async function GET() {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   }
 
-  const [
-    { data: clients },
-    { data: products },
-    { data: overrides },
-    { data: orders },
-    credit,
-  ] = await Promise.all([
+  const [clientsAnswer, productsAnswer, overridesAnswer, ordersAnswer, credit] = await Promise.all([
     supabase
       .from("clients")
       .select(
@@ -44,6 +38,14 @@ export async function GET() {
       .limit(200),
     getErpCredit(),
   ]);
+  // An empty answer replaces the phone's copy, so a failed one must never look empty.
+  if (clientsAnswer.error || productsAnswer.error || overridesAnswer.error || ordersAnswer.error) {
+    return NextResponse.json({ error: "Couldn't load your data. Try again." }, { status: 503 });
+  }
+  const { data: clients } = clientsAnswer;
+  const { data: products } = productsAnswer;
+  const { data: overrides } = overridesAnswer;
+  const { data: orders } = ordersAnswer;
 
   type ClientRow = {
     id: string;

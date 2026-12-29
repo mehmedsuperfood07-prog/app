@@ -1,5 +1,6 @@
 "use client";
 
+import { currentUserId } from "@/lib/signed-in-user";
 import { createClient } from "@/lib/supabase/client";
 import { db, type PendingProspectVisit } from "@/lib/offline/db";
 
@@ -58,11 +59,6 @@ export type ProspectsCopy = {
   fetched_at?: string;
   offline?: boolean; // this phone's copy: the server didn't answer
 };
-
-async function currentUserId(): Promise<string | null> {
-  const { data } = await createClient().auth.getSession();
-  return data.session?.user.id ?? null;
-}
 
 const metaKey = (userId: string) => `prospects:${userId}`;
 

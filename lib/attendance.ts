@@ -1,5 +1,6 @@
 "use client";
 
+import { currentUserId } from "@/lib/signed-in-user";
 import { createClient } from "@/lib/supabase/client";
 import { db, type PendingCheckIn } from "@/lib/offline/db";
 import { todayPakistanISO } from "@/lib/format";
@@ -26,11 +27,6 @@ export type CheckInInfo = {
 };
 
 export type Coords = { latitude: number; longitude: number; accuracy: number };
-
-async function currentUserId(): Promise<string | null> {
-  const { data } = await createClient().auth.getSession();
-  return data.session?.user.id ?? null;
-}
 
 const metaKey = (userId: string) => `checkIn:${userId}`;
 

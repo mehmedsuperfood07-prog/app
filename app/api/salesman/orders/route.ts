@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       createdOfflineAt,
       expectedDeliveryDate,
     );
-    await recordFieldLocation("order", orderId, readLocation(body.location?.latitude, body.location?.longitude, body.location?.accuracy));
+    await recordFieldLocation("order", orderId, readLocation(body.location?.latitude, body.location?.longitude, body.location?.accuracy), body.location?.mocked === true);
     return NextResponse.json({ orderId });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not place order.";

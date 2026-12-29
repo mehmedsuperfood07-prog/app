@@ -1,6 +1,7 @@
 import "server-only";
 import webpush from "web-push";
 import { after } from "next/server";
+import { fcmReady, sendToDevice } from "@/lib/fcm";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Role } from "@/lib/auth";
 
@@ -28,6 +29,19 @@ const PERMANENT_FAILURES = new Set([400, 401, 403, 404, 410]);
 export async function sendPushToUser(userId: string, payload: PushPayload) {
   try {
     const admin = createAdminClient();
+    // Someone with the Android app is alerted there, and not a second time by the browser.
+    if (fcmReady()) {
+      const { data: devices } = await admin.from("app_devices").select("token").eq("user_id", userId);
+      const results = await Promise.all(
+        (devices ?? []).map(async ({ token }) => {
+          const result = await sendToDevice(token, payload);
+          if (result === "gone") await admin.from("app_devices").delete().eq("token", token);
+          return result;
+        }),
+      );
+      if (results.includes("sent")) return;
+    }
+
     const { data: subs } = await admin
       .from("push_subscriptions")
       .select("id, endpoint, p256dh, auth")

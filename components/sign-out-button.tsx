@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { LoaderCircle, LogOut } from "lucide-react";
 import { logout } from "@/lib/actions/auth";
+import { forgetSignedInUser } from "@/lib/signed-in-user";
 import { db } from "@/lib/offline/db";
 
 // Signing out has to tidy up this device, not just end the session:
@@ -54,6 +55,7 @@ export function SignOutButton({ className = "" }: { className?: string }) {
       onClick={() =>
         startTransition(async () => {
           await cleanUpThisDevice();
+          forgetSignedInUser();
           await logout();
         })
       }
