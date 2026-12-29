@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { assignRiderToOrder, advanceDelivery, changeOrderRider } from "@/lib/deliveries";
 import { ok, fail, type ActionResult } from "@/lib/actions/result";
 import { isErpLinked } from "@/lib/erp";
+import { readLocation, recordFieldLocation } from "@/lib/field-location";
 
 const ADVANCE_MESSAGES = {
   picked_up: "Marked as picked up.",
@@ -51,6 +52,9 @@ export async function advanceDeliveryAction(formData: FormData): Promise<ActionR
     next = await advanceDelivery(orderId);
   } catch (err) {
     return fail(err, "Could not update status.");
+  }
+  if (next === "delivered") {
+    await recordFieldLocation("delivery", orderId, readLocation(formData.get("latitude"), formData.get("longitude"), formData.get("accuracy")));
   }
 
   revalidatePath(`/rider/${orderId}`);

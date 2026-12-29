@@ -73,7 +73,7 @@ export function CheckInScreen({ shopsHref }: { shopsHref?: string }) {
       stopCamera();
       const r = await markAttendance(coords.current, photo);
       if (r.state === "done") {
-        show(`Attendance marked at ${r.time}.`, "success");
+        show(r.waiting ? `Marked at ${r.time}. The office will confirm it.` : `Attendance marked at ${r.time}.`, "success");
         await reload();
       } else {
         show("No internet. Saved on this phone; it is sent by itself.", "success");
@@ -99,7 +99,7 @@ export function CheckInScreen({ shopsHref }: { shopsHref?: string }) {
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Attendance" subtitle="Your location is read only when you mark, never during the day." />
+      <PageHeader title="Attendance" subtitle="Your location is saved when you mark, take an order, make a delivery or record a visit. You are never followed in between." />
 
       {info === undefined && <p className="py-8 text-center text-sm text-zinc-500">Loading…</p>}
 
@@ -123,12 +123,18 @@ export function CheckInScreen({ shopsHref }: { shopsHref?: string }) {
               <div className="text-sm">
                 <div className="font-semibold text-zinc-900 dark:text-zinc-50">Marked at {markedToday.time}</div>
                 {markedToday.place && <div className="text-zinc-500 dark:text-zinc-400">{markedToday.place}</div>}
+                {markedToday.review === "waiting" && (
+                  <div className="text-zinc-500 dark:text-zinc-400">Waiting for the office to confirm it.</div>
+                )}
+                {markedToday.review === "refused" && (
+                  <div className="text-zinc-500 dark:text-zinc-400">The office didn&apos;t accept it. Speak to them.</div>
+                )}
               </div>
             </Card>
           ) : waiting.length > 0 ? (
             <Card className="flex items-center gap-3">
               <CloudOff size={24} className="shrink-0 text-zinc-500" />
-              <div className="text-sm text-zinc-700 dark:text-zinc-300">Saved on this phone. It is sent by itself when the internet is back.</div>
+              <div className="text-sm text-zinc-700 dark:text-zinc-300">Saved on this phone. It is sent by itself when the internet is back, and the office then confirms it.</div>
             </Card>
           ) : phase === "camera" ? (
             <Card className="space-y-3">
@@ -140,7 +146,9 @@ export function CheckInScreen({ shopsHref }: { shopsHref?: string }) {
           ) : (
             <Card className="space-y-3">
               <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                Be at {info.places?.length === 1 ? info.places[0]!.name : "one of your shops"}, with location and camera allowed for this app.
+                {info.must_be_at_shop
+                  ? `Be at ${info.places?.length === 1 ? info.places[0]!.name : "your shop"}, with location and camera allowed for this app.`
+                  : "Mark when you start work, wherever you are. Your exact location and a photo are saved."}
               </p>
               <Button type="button" onClick={begin} disabled={phase !== "idle"} className="w-full py-3.5">
                 <MapPin size={18} />

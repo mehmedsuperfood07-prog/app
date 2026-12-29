@@ -15,6 +15,7 @@ import { CardLink } from "@/components/mobile/card";
 import { Button } from "@/components/mobile/button";
 import { OrderProductLine } from "@/components/order-product-line";
 import { clampDiscount, netRate } from "@/lib/discount";
+import { quickPosition, within, type PhonePosition } from "@/lib/position";
 import { Skeleton } from "@/components/mobile/skeleton";
 import { BottomActionBar } from "@/components/mobile/bottom-action-bar";
 
@@ -37,6 +38,8 @@ export default function NewOrderPage() {
   const [dateMissing, setDateMissing] = useState(false);
   const dateFieldRef = useRef<HTMLDivElement>(null);
   const submittingRef = useRef(false);
+  // Asked for when the first product goes on, so it is usually ready by "Place order".
+  const positionRef = useRef<Promise<PhonePosition | null> | null>(null);
 
   useEffect(() => {
     pullLatestData()
@@ -147,6 +150,7 @@ export default function NewOrderPage() {
       : 0;
 
   function setQty(productId: string, qty: number) {
+    positionRef.current ??= quickPosition();
     setQuantities((q) => ({ ...q, [productId]: Math.max(0, Math.min(100000, Math.floor(qty))) }));
   }
 
@@ -188,11 +192,13 @@ export default function NewOrderPage() {
     submittingRef.current = true;
     setSubmitting(true);
     try {
+      const location = (await within(quickPosition(), 3000)) ?? (positionRef.current ? await within(positionRef.current, 50) : null);
       await queueOrder({
         clientId: client!.id,
         clientName: client!.name,
         items,
         expectedDeliveryDate: deliveryDate,
+        location,
       });
       show(
         navigator.onLine

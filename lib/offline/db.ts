@@ -78,6 +78,8 @@ export type PendingOrder = {
   // "YYYY-MM-DD", the day the salesman promised delivery. Missing on orders
   // that were already queued on a phone before the field existed.
   expected_delivery_date?: string | null;
+  // Where the phone was when it was taken, if it could tell.
+  location?: { latitude: number; longitude: number; accuracy: number } | null;
   created_offline_at: string;
   status: "queued" | "syncing" | "failed";
   error?: string;

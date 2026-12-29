@@ -124,18 +124,6 @@ function withPending(copy: ProspectsCopy, pending: PendingProspectVisit[]): Pros
   return { ...copy, prospects };
 }
 
-// The phone's location, if it gives one quickly. Never required: a visit is saved without it.
-export function quickPosition(): Promise<{ latitude: number; longitude: number; accuracy: number } | null> {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 120_000 },
-    );
-  });
-}
-
 class NoConnection extends Error {}
 
 async function send(doc: PendingProspectVisit, offlineAt: string | null) {

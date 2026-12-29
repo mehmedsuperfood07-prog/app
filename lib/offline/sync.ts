@@ -1,6 +1,6 @@
 "use client";
 
-import { db, type PendingOrderItem } from "@/lib/offline/db";
+import { db, type PendingOrder, type PendingOrderItem } from "@/lib/offline/db";
 import { syncCheckIns } from "@/lib/attendance";
 import { syncProspectVisits } from "@/lib/prospects";
 
@@ -41,6 +41,7 @@ export async function queueOrder(input: {
   clientName: string;
   items: PendingOrderItem[];
   expectedDeliveryDate: string;
+  location?: PendingOrder["location"];
 }): Promise<string> {
   const id = crypto.randomUUID();
   await db.pendingOrders.put({
@@ -49,6 +50,7 @@ export async function queueOrder(input: {
     client_name: input.clientName,
     items: input.items,
     expected_delivery_date: input.expectedDeliveryDate,
+    location: input.location ?? null,
     created_offline_at: new Date().toISOString(),
     status: "queued",
   });
@@ -103,6 +105,7 @@ export async function syncPendingOrders(): Promise<void> {
             })),
             created_offline_at: order.created_offline_at,
             expected_delivery_date: order.expected_delivery_date ?? null,
+            location: order.location ?? null,
           }),
         });
 

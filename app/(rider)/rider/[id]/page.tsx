@@ -2,8 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Phone, MapPin, Navigation, CircleCheck } from "lucide-react";
 import { getDeliveryDetail, type DeliveryStatus } from "@/lib/deliveries";
-import { advanceDeliveryAction } from "@/lib/actions/deliveries";
-import { ActionForm } from "@/components/action-form";
+import { DeliveryStepForm } from "@/components/delivery-step-form";
 import { PageHeader } from "@/components/mobile/page-header";
 import { Card } from "@/components/mobile/card";
 import { DeliveryDateLine } from "@/components/mobile/delivery-date-line";
@@ -127,14 +126,14 @@ export default async function DeliveryDetailPage({
       )}
 
       {nextLabel && (
-        <ActionForm action={advanceDeliveryAction}>
+        <DeliveryStepForm handingOver={delivery.delivery_status === "on_the_way"}>
           <input type="hidden" name="order_id" value={delivery.id} />
           <BottomActionBar>
             <SubmitButton variant="bar" pendingLabel={PENDING_LABEL[delivery.delivery_status]}>
               {nextLabel}
             </SubmitButton>
           </BottomActionBar>
-        </ActionForm>
+        </DeliveryStepForm>
       )}
     </div>
   );

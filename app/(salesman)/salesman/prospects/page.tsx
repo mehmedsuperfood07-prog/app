@@ -10,6 +10,7 @@ import { StatusPill } from "@/components/mobile/status-pill";
 import { useToast } from "@/components/toast";
 import { CLIENT_SUBTYPES, CLIENT_SUBTYPE_LABELS } from "@/lib/constants";
 import { addDaysToISODate, formatDate, formatDateTime, todayPakistanISO } from "@/lib/format";
+import { quickPosition } from "@/lib/position";
 import { db } from "@/lib/offline/db";
 import {
   PERSON_ROLES,
@@ -19,7 +20,6 @@ import {
   dismissVisit,
   dueDate,
   loadProspects,
-  quickPosition,
   saveVisit,
   syncProspectVisits,
   type Prospect,

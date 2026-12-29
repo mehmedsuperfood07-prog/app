@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createOrder, type OrderLineInput } from "@/lib/orders";
+import { readLocation, recordFieldLocation } from "@/lib/field-location";
 
 // Pushes one queued order from a salesman's local outbox (lib/offline/sync.ts).
 // unit_price travels with each line — see lib/orders.ts for why that's
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
       createdOfflineAt,
       expectedDeliveryDate,
     );
+    await recordFieldLocation("order", orderId, readLocation(body.location?.latitude, body.location?.longitude, body.location?.accuracy));
     return NextResponse.json({ orderId });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not place order.";
