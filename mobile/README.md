@@ -55,7 +55,8 @@ GitHub builds it (`../.github/workflows/android.yml`), because this needs Linux:
 
 - **Test:** every push to `erp-link` that touches the app. The file is on the run's page, under
   Artifacts (`mehmed-test`). It is then tried on a virtual phone
-  (`scripts/try-on-phone.mjs`), with pictures under `phone-screens`.
+  (`scripts/try-on-phone.mjs`), with pictures under `phone-screens`. That phone has a computer's
+  processor, so it gets a copy of its own; the file for staff leaves that part out to stay small.
 - **Live:** by hand, target `live`, once the workflow is on `main`. It gives an `.apk` to install
   and an `.aab` for the Play Store.
 

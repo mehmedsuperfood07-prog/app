@@ -84,10 +84,17 @@ jobs:
 
       - run: npx expo prebuild --platform android --no-install
 
+      # useLegacyPackaging compresses the engine inside the file, which makes it less than half
+      # the size to send and download. The phone unpacks it when it installs the app.
+      # The virtual phone has a computer's processor (x86_64), which no staff phone has, so it
+      # gets a copy of its own from the same code.
       - name: Build the test app
         if: env.APP_VARIANT == 'test'
         working-directory: mobile/android
-        run: ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon -Pexpo.useLegacyPackaging=true -PreactNativeArchitectures=x86_64
+          mkdir -p ../virtual && cp app/build/outputs/apk/release/app-release.apk ../virtual/mehmed-virtual.apk
+          ./gradlew :app:assembleRelease --no-daemon -Pexpo.useLegacyPackaging=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
       - name: Build the live app, signed with the company's key
         if: env.APP_VARIANT == 'live'
@@ -101,7 +108,9 @@ jobs:
         run: |
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/live.keystore"
           trap 'rm -f "$RUNNER_TEMP/live.keystore"' EXIT
-          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          ./gradlew :app:assembleRelease --no-daemon -Pexpo.useLegacyPackaging=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          # Google Play makes each phone its own small download.
+          ./gradlew :app:bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
       - name: Look at what was built
         run: |
@@ -112,6 +121,11 @@ jobs:
           "$tools/aapt" dump badging "out/mehmed-$APP_VARIANT.apk" | grep -E "^package|uses-permission|sdkVersion|targetSdk|application-label:"
           signed=$("$tools/apksigner" verify --print-certs "out/mehmed-$APP_VARIANT.apk" | sed -n 's/.*SHA-256 digest: //p' | head -1)
           echo "signed with $signed"; ls -lh out
+          # Exactly the two kinds of processor phones have, and a file small enough to send.
+          kinds=$(unzip -Z1 "out/mehmed-$APP_VARIANT.apk" | sed -n 's|^lib/\([^/]*\)/.*|\1|p' | sort -u | xargs)
+          size=$(stat -c %s "out/mehmed-$APP_VARIANT.apk"); echo "processors: $kinds; $((size / 1000000)) MB"
+          [ "$kinds" = "arm64-v8a armeabi-v7a" ] || { echo "::error::Wrong processors in the file: $kinds"; exit 1; }
+          [ "$size" -lt 45000000 ] || { echo "::error::The file is over 45 MB."; exit 1; }
           # The live app installs over the October one only when the key is the same.
           want=$(node -p "require('../public/.well-known/assetlinks.json')[0].target.sha256_cert_fingerprints[0].replaceAll(':','').toLowerCase()")
           if [ "$APP_VARIANT" = live ] && [ "$signed" != "$want" ]; then echo "::error::Signed with the wrong key."; exit 1; fi
@@ -121,6 +135,14 @@ jobs:
           name: mehmed-${{ env.APP_VARIANT }}
           path: mobile/out
           retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: env.APP_VARIANT == 'test'
+        with:
+          name: virtual-phone-copy
+          path: mobile/virtual
+          retention-days: 1
           if-no-files-found: error
 
   try:
@@ -137,7 +159,7 @@ jobs:
           node-version: 24.12.0
       - uses: actions/download-artifact@v4
         with:
-          name: mehmed-test
+          name: virtual-phone-copy
           path: out
       - name: Let the virtual phone use the processor directly
         run: |
@@ -155,7 +177,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-front emulated
-          script: node mobile/scripts/try-on-phone.mjs out/mehmed-test.apk
+          script: node mobile/scripts/try-on-phone.mjs out/mehmed-virtual.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:

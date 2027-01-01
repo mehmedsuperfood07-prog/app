@@ -54,7 +54,8 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-sqlite",
     ["expo-location", { isAndroidBackgroundLocationEnabled: false }],
-    ["expo-camera", { recordAudioAndroid: false }],
+    // The barcode scanner isn't used, and is 5 MB for each kind of processor.
+    ["expo-camera", { recordAudioAndroid: false, barcodeScannerEnabled: false }],
     ["expo-notifications", { icon: "../public/icons/badge-96.png", color: "#1b7a3e", defaultChannel: "orders" }],
     ["expo-splash-screen", { image: "../public/brand/logo.png", imageWidth: 200, backgroundColor: "#ffffff" }],
   ],
