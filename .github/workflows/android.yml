@@ -125,6 +125,7 @@ jobs:
           kinds=$(unzip -Z1 "out/mehmed-$APP_VARIANT.apk" | sed -n 's|^lib/\([^/]*\)/.*|\1|p' | sort -u | xargs)
           size=$(stat -c %s "out/mehmed-$APP_VARIANT.apk"); echo "processors: $kinds; $((size / 1000000)) MB"
           [ "$kinds" = "arm64-v8a armeabi-v7a" ] || { echo "::error::Wrong processors in the file: $kinds"; exit 1; }
+          if unzip -Z1 "out/mehmed-$APP_VARIANT.apk" | grep -q barhopper; then echo "::error::The unused barcode scanner is in the file."; exit 1; fi
           [ "$size" -lt 45000000 ] || { echo "::error::The file is over 45 MB."; exit 1; }
           # The live app installs over the October one only when the key is the same.
           want=$(node -p "require('../public/.well-known/assetlinks.json')[0].target.sha256_cert_fingerprints[0].replaceAll(':','').toLowerCase()")

@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { Camera, CircleCheck, CloudOff, MapPin, TriangleAlert } from "lucide-react-native";
+import { Camera, CircleCheck, CloudOff, MapPin, Store, TriangleAlert, type LucideIcon } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, useWindowDimensions, View } from "react-native";
@@ -23,8 +23,10 @@ import { useProfile } from "@/lib/session";
 import { useStored, useStoredAll } from "@/lib/store";
 import type { Place } from "@/lib/types";
 import { toast } from "@/ui/dialogs";
-import { Banner, Button, Card, Loading, Page, Row, Title, Txt } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Banner, Button, Card, Ico, Loading, Row, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { MainTitle } from "@/ui/shell";
+import { radius, space, type Tone } from "@/ui/theme";
 
 type Phase = "idle" | "locating" | "camera" | "sending";
 // A place found this long ago may not be where the photo is taken.
@@ -38,7 +40,6 @@ const pull = async () => {
 // "Mark attendance": finds the exact place, and only if that is right opens the camera for a
 // live photo (never the gallery), then marks the day.
 export function CheckInScreen({ shops }: { shops?: boolean }) {
-  const c = useColors();
   const { height } = useWindowDimensions();
   const router = useRouter();
   const user = useProfile();
@@ -120,44 +121,28 @@ export function CheckInScreen({ shops }: { shops?: boolean }) {
   const today = info ? markedToday(info) : null;
   const waiting = pending.filter((p) => !p.error);
 
-  return (
-    <Page inTabs onRefresh={onRefresh} refreshing={refreshing}>
-      <Title title="Attendance" subtitle="Your location is saved when you mark, take an order, make a delivery or record a visit. You are never followed in between." />
+  const marking = phase === "camera" || phase === "sending";
 
-      {!info && (online ? <Loading /> : <Card><Txt tone="muted">Connect to the internet once to set this up on your phone.</Txt></Card>)}
-      {info && !info.linked && (
-        <Card>
-          <Txt tone="muted">Your login isn&apos;t linked to a staff record yet. Ask the office.</Txt>
-        </Card>
-      )}
+  return (
+    <Page inTabs={shops} onRefresh={onRefresh} refreshing={refreshing} head={<MainTitle title="Attendance" />}>
+      {!info && (online ? <Loading /> : <Txt tone="secondary">Connect to the internet once to set this up on your phone.</Txt>)}
+      {info && !info.linked && <Banner>Your login isn&apos;t linked to a staff record yet. Ask the office.</Banner>}
 
       {info?.linked && (
         <>
           {today ? (
-            <Card>
-              <Row style={{ alignItems: "flex-start" }}>
-                <CircleCheck size={28} color={c.accent} />
-                <View style={{ flex: 1 }}>
-                  <Txt size={16} bold>
-                    Marked at {today.time}
-                  </Txt>
-                  {today.place && <Txt tone="muted">{today.place}</Txt>}
-                  {today.review === "waiting" && <Txt tone="muted">Waiting for the office to confirm it.</Txt>}
-                  {today.review === "refused" && <Txt tone="muted">The office didn&apos;t accept it. Speak to them.</Txt>}
-                </View>
-              </Row>
-            </Card>
+            <State
+              icon={CircleCheck}
+              tone={today.review === "refused" ? "late" : "accent"}
+              title={`Marked at ${today.time}`}
+              body={[today.place, today.review === "waiting" && "Waiting for the office to confirm it.", today.review === "refused" && "The office didn't accept it. Speak to them."].filter(Boolean).join("\n")}
+            />
           ) : waiting.length > 0 && phase !== "sending" ? (
-            <Card>
-              <Row style={{ alignItems: "flex-start" }}>
-                <CloudOff size={24} color={c.muted} />
-                <Txt style={{ flex: 1 }}>Saved on this phone. It is sent by itself when the internet is back, and the office then confirms it.</Txt>
-              </Row>
-            </Card>
-          ) : phase === "camera" || phase === "sending" ? (
-            <Card style={{ gap: 12 }}>
+            <State icon={CloudOff} tone="secondary" title="Saved on this phone" body="It is sent by itself when the internet is back, and the office then confirms it." />
+          ) : marking ? (
+            <View style={{ gap: space.m }}>
               {phase === "camera" ? (
-                <View style={{ height: Math.min(400, Math.round(height * 0.42)), borderRadius: 14, overflow: "hidden", backgroundColor: "#000" }}>
+                <View style={{ height: Math.min(400, Math.round(height * 0.45)), borderRadius: radius.card, overflow: "hidden", backgroundColor: "#000" }}>
                   <CameraView ref={camera} facing="front" mirror mode="picture" style={{ flex: 1 }} onCameraReady={() => setReady(true)} />
                 </View>
               ) : (
@@ -167,46 +152,72 @@ export function CheckInScreen({ shops }: { shops?: boolean }) {
                 {phase === "sending" ? "Marking…" : "Take photo and mark attendance"}
               </Button>
               {phase === "camera" && (
-                <Button kind="plain" small onPress={() => setPhase("idle")}>
+                <Button kind="plain" onPress={() => setPhase("idle")}>
                   Cancel
                 </Button>
               )}
-            </Card>
+            </View>
           ) : (
-            <Card style={{ gap: 14 }}>
-              <Txt tone="muted">
-                {info.must_be_at_shop
-                  ? `Be at ${info.places?.length === 1 ? info.places[0].name : "your shop"}, with location and camera allowed for this app.`
-                  : "Mark when you start work, wherever you are. Your exact location and a photo are saved."}
-              </Txt>
+            <Card style={{ gap: space.l, paddingVertical: space.l }}>
+              <View style={{ gap: space.s }}>
+                <Txt kind="headline">Not marked today</Txt>
+                <Txt tone="secondary">
+                  {info.must_be_at_shop
+                    ? `Be at ${info.places?.length === 1 ? info.places[0].name : "your shop"}, with location and camera allowed for this app.`
+                    : "Mark when you start work, wherever you are."}
+                </Txt>
+              </View>
               <Button icon={MapPin} onPress={begin} busy={phase === "locating"}>
                 {phase === "locating" ? "Finding your location…" : "Mark attendance"}
               </Button>
             </Card>
           )}
 
-          {problem && <Banner icon={TriangleAlert}>{problem}</Banner>}
+          {problem && (
+            <Banner icon={TriangleAlert} kind="late">
+              {problem}
+            </Banner>
+          )}
 
           {pending
             .filter((p) => p.error)
             .map((p) => (
-              <View key={p.id} style={{ gap: 8 }}>
+              <View key={p.id} style={{ gap: space.s }}>
                 <Banner icon={TriangleAlert} kind="late">
                   The attendance saved on this phone couldn&apos;t be sent: {p.error} Tell the office.
                 </Banner>
-                <Button small kind="outline" onPress={() => dismissCheckIn(p)}>
+                <Button kind="outline" onPress={() => dismissCheckIn(p)}>
                   I&apos;ve told the office
                 </Button>
               </View>
             ))}
 
-          {shops && (
-            <Button kind="plain" onPress={() => router.push("/shops")}>
+          {shops && !marking && (
+            <Button kind="outline" icon={Store} onPress={() => router.push("/shops")}>
               Save your shops&apos; locations
             </Button>
+          )}
+          {!marking && (
+            <Txt kind="caption" tone="secondary">
+              Your exact location and a photo are saved when you mark. Your location is also saved when you take an order, make a delivery or record a visit. You are never followed in between.
+            </Txt>
           )}
         </>
       )}
     </Page>
+  );
+}
+
+function State({ icon, tone, title, body }: { icon: LucideIcon; tone: Tone; title: string; body: string }) {
+  return (
+    <Card>
+      <Row style={{ alignItems: "flex-start", gap: space.m }}>
+        <Ico of={icon} size={32} tone={tone} />
+        <View style={{ flex: 1 }}>
+          <Txt kind="headline">{title}</Txt>
+          {body !== "" && <Txt tone="secondary">{body}</Txt>}
+        </View>
+      </Row>
+    </Card>
   );
 }

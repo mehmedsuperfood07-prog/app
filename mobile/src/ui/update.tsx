@@ -5,7 +5,9 @@ import { AppState, Linking, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { publicApi } from "@/lib/api";
 import { Button, Empty, Row, Txt } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Glass } from "@/ui/glass";
+import { TAB_BAR } from "@/ui/page";
+import { space, useColors } from "@/ui/theme";
 
 type Version = { latest: number; minimum: number; url: string | null };
 
@@ -30,7 +32,7 @@ export function UpdateNotice() {
   const open = () => void Linking.openURL(v.url!);
   if (mine < v.minimum) {
     return (
-      <View style={{ position: "absolute", inset: 0, backgroundColor: c.background, justifyContent: "center" }}>
+      <View style={{ position: "absolute", inset: 0, backgroundColor: c.canvas, justifyContent: "center" }}>
         <Empty icon={Download} title="Please update the app" body="This version is too old to use. Your saved work stays on this phone and is sent after the update.">
           <Button onPress={open}>Download the new version</Button>
         </Empty>
@@ -39,18 +41,18 @@ export function UpdateNotice() {
   }
   if (later) return null;
   return (
-    <View style={{ position: "absolute", left: 12, right: 12, bottom: 84 + edge.bottom, backgroundColor: c.strong, borderRadius: 16, padding: 13, gap: 9 }}>
-      <Txt bold tone="onStrong">
-        A new version of the app is ready.
-      </Txt>
-      <Row>
-        <Button small onPress={open}>
-          Download
-        </Button>
-        <Button small kind="outline" onPress={() => setLater(true)}>
-          Later
-        </Button>
-      </Row>
-    </View>
+    <Glass style={{ position: "absolute", left: space.m, right: space.m, bottom: TAB_BAR + space.m + edge.bottom }}>
+      <View style={{ padding: space.m, gap: space.s }}>
+        <Txt bold>A new version of the app is ready.</Txt>
+        <Row>
+          <Button kind="outline" style={{ flex: 1 }} onPress={open}>
+            Download
+          </Button>
+          <Button kind="outline" style={{ flex: 1 }} onPress={() => setLater(true)}>
+            Later
+          </Button>
+        </Row>
+      </View>
+    </Glass>
   );
 }

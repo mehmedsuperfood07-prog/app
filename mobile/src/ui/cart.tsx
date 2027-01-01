@@ -1,11 +1,12 @@
-import { GlassWater, Minus, Package, Plus, Wheat } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { clampDiscount, netRate, rateForNewStore, splitRate } from "@shared/discount";
 import { formatRs } from "@shared/format";
 import type { OrderProduct } from "@/lib/types";
-import { Card, Row, Txt } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Chip } from "@/ui/inputs";
+import { Button, Card, Divider, Ico, Row, Txt } from "@/ui/kit";
+import { radius, space, TOUCH, type, useColors } from "@/ui/theme";
 
 // The cart of an order. The TP rate is locked: a line's rate can only come down from it, by a
 // lower rate typed in or a percentage off (the database refuses more too).
@@ -61,17 +62,6 @@ export function useCart(products: OrderProduct[], saved: { productId: string; qu
   };
 }
 
-export function ProductIcon({ name, unit }: { name: string; unit: string }) {
-  const c = useColors();
-  const n = name.toLowerCase();
-  const Icon = unit === "bottle" || n.includes("juice") ? GlassWater : unit === "kg" || unit === "bag" || /atta|flour|rice|wheat/.test(n) ? Wheat : Package;
-  return (
-    <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>
-      <Icon size={20} color={c.onAccentSoft} />
-    </View>
-  );
-}
-
 // A number box that lets the person type freely ("", "82.") and reports the number as they go.
 function NumberBox({ value, onChange, label, decimals, width, highlight }: { value: number; onChange: (n: number) => void; label: string; decimals?: boolean; width: number; highlight?: boolean }) {
   const c = useColors();
@@ -92,127 +82,191 @@ function NumberBox({ value, onChange, label, decimals, width, highlight }: { val
       }}
       style={{
         width,
-        minHeight: 42,
-        paddingVertical: 6,
-        paddingHorizontal: 6,
+        height: TOUCH,
+        paddingVertical: 0,
+        paddingHorizontal: space.s,
         textAlign: "center",
         borderWidth: 1,
-        borderRadius: 10,
+        borderRadius: radius.card,
         borderColor: highlight ? c.accent : c.border,
         backgroundColor: c.surface,
         color: highlight ? c.accent : c.text,
-        fontSize: 16,
+        fontSize: type.body.fontSize,
         fontWeight: "700",
       }}
     />
   );
 }
 
+// A product not in the order is two lines and an Add button; its quantity, rate and discount open
+// once it is in.
 export const ProductLine = memo(function ProductLine({ product: p, line: saved, onChange }: { product: OrderProduct; line: Line | undefined; onChange: (p: OrderProduct, next: Partial<Line>) => void }) {
   const c = useColors();
   const line = lineOf(saved ? { [p.id]: saved } : {}, p);
   const rate = net(line);
+  const cheaper = rate < p.price;
   const [capped, setCapped] = useState(false);
+  const [pricing, setPricing] = useState(false);
+  // Typing a quantity passes through an empty box, which must not fold the line away.
+  const [touched, setTouched] = useState(false);
   const setQty = (qty: number) => onChange(p, { qty: Math.max(0, Math.min(100_000, Math.floor(qty))) });
   const setPct = (pct: number) => {
     setCapped(false);
     onChange(p, { rate: p.price, pct: clampDiscount(pct) });
   };
-  const step = (delta: number, Icon: typeof Plus) => (
+  const name = p.variant ? `${p.name} — ${p.variant}` : p.name;
+  const about = (
+    <View style={{ flex: 1 }}>
+      <Txt bold>{name}</Txt>
+      <Txt kind="caption" tone="secondary">
+        {p.pack_size} {p.unit} · TP {formatRs(p.price)}
+      </Txt>
+    </View>
+  );
+
+  if (line.qty === 0 && !touched) {
+    return (
+      <Card>
+        <Row>
+          {about}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Add one ${p.name}`}
+            onPress={() => {
+              setTouched(true);
+              setQty(1);
+            }}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.s, minHeight: TOUCH, paddingHorizontal: space.m, borderRadius: radius.full, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Ico of={Plus} size={20} />
+            <Txt bold>Add</Txt>
+          </Pressable>
+        </Row>
+      </Card>
+    );
+  }
+
+  const step = (delta: number, icon: typeof Plus) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${delta > 0 ? "Add" : "Remove"} one ${p.name}`}
-      disabled={delta < 0 && line.qty === 0}
-      hitSlop={4}
-      onPress={() => setQty(line.qty + delta)}
-      style={({ pressed }) => ({
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: delta > 0 ? c.accent : c.sunk,
-        opacity: delta < 0 && line.qty === 0 ? 0.4 : pressed ? 0.7 : 1,
-      })}
+      onPress={() => {
+        if (line.qty + delta <= 0) setTouched(false);
+        setQty(line.qty + delta);
+      }}
+      style={({ pressed }) => ({ width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center", backgroundColor: c.sunk, opacity: pressed ? 0.6 : 1 })}
     >
-      <Icon size={18} color={delta > 0 ? c.onAccent : c.text} />
+      <Ico of={icon} />
     </Pressable>
   );
 
   return (
-    <Card style={line.qty > 0 ? { borderColor: c.accent } : undefined}>
-      <Row>
-        <ProductIcon name={p.name} unit={p.unit} />
-        <View style={{ flex: 1 }}>
-          <Txt bold>{p.variant ? `${p.name} — ${p.variant}` : p.name}</Txt>
-          <Txt size={13} tone="muted">
-            {p.pack_size} {p.unit} · TP {formatRs(p.price)}
-          </Txt>
-        </View>
+    <Card style={{ borderColor: c.accent, gap: space.m }}>
+      <Row style={{ alignItems: "flex-start" }}>
+        {about}
+        <Txt kind="headline">{formatRs(line.qty * rate)}</Txt>
       </Row>
-      <Row style={{ marginTop: 10, justifyContent: "space-between" }}>
-        <Row style={{ gap: 6 }}>
+      <Row style={{ justifyContent: "space-between" }}>
+        <Row>
           {step(-1, Minus)}
-          <NumberBox label={`Quantity of ${p.name}`} value={line.qty} onChange={setQty} width={64} />
+          <NumberBox label={`Quantity of ${p.name}`} value={line.qty} onChange={setQty} width={72} />
           {step(1, Plus)}
         </Row>
-        {line.qty > 0 && (
-          <Txt size={16} bold>
-            {formatRs(line.qty * rate)}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: pricing }}
+          accessibilityLabel={`Rate and discount for ${p.name}`}
+          onPress={() => setPricing(!pricing)}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.s, minHeight: TOUCH, flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Txt kind="caption" bold tone={cheaper ? "accent" : "secondary"} style={{ flexShrink: 1, textAlign: "right" }}>
+            {cheaper ? `${line.pct > 0 ? `${line.pct}% off` : "Lower rate"}\n${formatRs(rate)}` : "Discount"}
           </Txt>
-        )}
+          <Ico of={pricing ? ChevronUp : ChevronDown} size={20} tone="secondary" />
+        </Pressable>
       </Row>
-      {line.qty > 0 && (
-        <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.line, gap: 10 }}>
-          <Row style={{ flexWrap: "wrap" }}>
-            <Txt size={13} tone="muted">
-              Rate Rs
-            </Txt>
-            <NumberBox
-              label={`Rate for ${p.name}`}
-              value={rate}
-              decimals
-              highlight={rate < p.price}
-              width={92}
-              onChange={(v) => {
-                setCapped(v > p.price);
-                onChange(p, { rate: Math.min(Math.max(0, Math.round(v * 100) / 100), p.price), pct: 0 });
-              }}
-            />
-            {capped ? (
-              <Txt size={12.5} bold tone="late">
-                Can&apos;t be above TP
-              </Txt>
-            ) : (
-              rate < p.price && (
-                <Txt size={12.5} bold tone="accent">
-                  Discounted
-                </Txt>
-              )
-            )}
-          </Row>
-          <Row style={{ flexWrap: "wrap", gap: 6 }}>
-            <Txt size={13} tone="muted">
+      {pricing && (
+        <>
+          <Divider />
+          <View style={{ gap: space.s }}>
+            <Txt kind="caption" bold tone="secondary">
               Discount %
             </Txt>
-            <NumberBox label={`Discount percent for ${p.name}`} value={line.pct} decimals highlight={line.pct > 0} width={54} onChange={setPct} />
-            {[1, 2, 3, 5].map((d) => (
-              <Pressable
-                key={d}
-                accessibilityRole="button"
-                accessibilityState={{ selected: line.pct === d }}
-                hitSlop={3}
-                onPress={() => setPct(line.pct === d ? 0 : d)}
-                style={{ borderRadius: 999, paddingHorizontal: 9, paddingVertical: 8, backgroundColor: line.pct === d ? c.accent : c.sunk }}
-              >
-                <Txt size={13} bold tone={line.pct === d ? "onAccent" : "muted"}>
+            <Row style={{ flexWrap: "wrap" }}>
+              {[1, 2, 3, 5].map((d) => (
+                <Chip key={d} tight on={line.pct === d} onPress={() => setPct(line.pct === d ? 0 : d)}>
                   {`${d}%`}
+                </Chip>
+              ))}
+              <NumberBox label={`Discount percent for ${p.name}`} value={line.pct} decimals highlight={line.pct > 0} width={64} onChange={setPct} />
+            </Row>
+          </View>
+          <View style={{ gap: space.s }}>
+            <Txt kind="caption" bold tone="secondary">
+              Or type the rate (Rs)
+            </Txt>
+            <Row>
+              <NumberBox
+                label={`Rate for ${p.name}`}
+                value={rate}
+                decimals
+                highlight={cheaper}
+                width={104}
+                onChange={(v) => {
+                  setCapped(v > p.price);
+                  onChange(p, { rate: Math.min(Math.max(0, Math.round(v * 100) / 100), p.price), pct: 0 });
+                }}
+              />
+              {capped && (
+                <Txt kind="caption" bold tone="late" style={{ flex: 1 }}>
+                  Can&apos;t be above TP
                 </Txt>
-              </Pressable>
-            ))}
-          </Row>
-        </View>
+              )}
+            </Row>
+          </View>
+        </>
       )}
     </Card>
   );
 });
+
+// What is in the order so far, over its one main button.
+export function CartBar({ count, total, label, busyLabel, busy, disabled, onPress }: { count: number; total: number; label: string; busyLabel: string; busy: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <View style={{ gap: space.s }}>
+      {count > 0 && (
+        <Row style={{ justifyContent: "space-between", paddingHorizontal: space.m, paddingTop: space.s }}>
+          <Txt tone="secondary">
+            {count} item{count === 1 ? "" : "s"}
+          </Txt>
+          <Txt kind="headline">{formatRs(total)}</Txt>
+        </Row>
+      )}
+      <Button onPress={onPress} busy={busy} disabled={disabled}>
+        {busy ? busyLabel : label}
+      </Button>
+    </View>
+  );
+}
+
+// The products of a saved order or a delivery, in one card.
+export function ItemList({ items }: { items: { id: string; name: string; detail: string; value: string }[] }) {
+  return (
+    <Card style={{ paddingVertical: space.s }}>
+      {items.map((i, n) => (
+        <View key={i.id}>
+          {n > 0 && <Divider />}
+          <Row style={{ alignItems: "flex-start", paddingVertical: space.s }}>
+            <View style={{ flex: 1 }}>
+              <Txt bold>{i.name}</Txt>
+              <Txt kind="caption" tone="secondary">
+                {i.detail}
+              </Txt>
+            </View>
+            <Txt bold>{i.value}</Txt>
+          </Row>
+        </View>
+      ))}
+    </Card>
+  );
+}

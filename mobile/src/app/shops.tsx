@@ -1,3 +1,4 @@
+import { Check } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { matchesWords } from "@shared/search";
@@ -10,7 +11,9 @@ import { useStored } from "@/lib/store";
 import type { SalesCopy } from "@/lib/types";
 import { confirm, toast } from "@/ui/dialogs";
 import { SearchBox } from "@/ui/inputs";
-import { Back, Banner, Button, Card, Page, Pill, Row, Title, Txt } from "@/ui/kit";
+import { Back, Banner, Button, Card, NoMatch, Pill, Row, Title, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { space } from "@/ui/theme";
 
 // A salesman saves a shop's location while standing there. The office confirms it, so nobody
 // can save their own home as a shop.
@@ -47,36 +50,39 @@ export default function Shops() {
   }
 
   return (
-    <Page>
-      <Back label="Attendance" home="/salesman/attendance" />
-      <Title title="Shop locations" subtitle="Save each shop while you are standing in it." />
-      <SearchBox value={search} onChange={setSearch} placeholder="Search name, area or address" />
-      {error && <Banner>{error}</Banner>}
-      {shops.map((x) => {
-        const s = status?.[x.id];
-        return (
-          <Card key={x.id}>
-            <Row style={{ justifyContent: "space-between" }}>
-              <View style={{ flex: 1 }}>
-                <Txt bold>{x.name}</Txt>
-                <Txt size={12.5} tone="muted">
-                  {[x.area_name, x.address].filter(Boolean).join(" · ")}
-                </Txt>
-              </View>
-              {s === "confirmed" ? (
-                <Pill tone="strong">Confirmed</Pill>
-              ) : (
-                <View style={{ alignItems: "flex-end", gap: 6 }}>
-                  {s === "pending" && <Pill tone="soft">Waiting for office</Pill>}
-                  <Button small kind="outline" busy={saving === x.id} disabled={saving !== null} onPress={() => void save(x.id, x.name)}>
-                    {saving === x.id ? "Finding…" : s === "pending" ? "Save again" : "I'm at this shop"}
-                  </Button>
+    <Page
+      back={<Back label="Attendance" home="/salesman/attendance" />}
+      head={<Title title="Shop locations" subtitle="Save each shop while you are standing in it." />}
+      tools={<SearchBox value={search} onChange={setSearch} placeholder="Search your shops" />}
+      list={{
+        data: shops,
+        keyOf: (x) => x.id,
+        render: (x) => {
+          const s = status?.[x.id];
+          return (
+            <Card style={{ gap: space.m }}>
+              <Row style={{ alignItems: "flex-start" }}>
+                <View style={{ flex: 1 }}>
+                  <Txt bold>{x.name}</Txt>
+                  <Txt kind="caption" tone="secondary">
+                    {[x.area_name, x.address].filter(Boolean).join(" · ")}
+                  </Txt>
                 </View>
+                {s === "confirmed" && <Pill icon={Check}>Confirmed</Pill>}
+                {s === "pending" && <Pill tone="active">Waiting for office</Pill>}
+              </Row>
+              {s !== "confirmed" && (
+                <Button kind="outline" busy={saving === x.id} disabled={saving !== null} onPress={() => void save(x.id, x.name)}>
+                  {saving === x.id ? "Finding…" : s === "pending" ? "Save again" : "I'm at this shop"}
+                </Button>
               )}
-            </Row>
-          </Card>
-        );
-      })}
+            </Card>
+          );
+        },
+        empty: <NoMatch>No shops match your search.</NoMatch>,
+      }}
+    >
+      {error && <Banner>{error}</Banner>}
     </Page>
   );
 }

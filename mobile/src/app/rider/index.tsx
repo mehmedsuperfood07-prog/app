@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, MapPin, PackageCheck, WifiOff } from "lucide-react-native";
+import { CircleCheck, MapPin, PackageCheck, WifiOff } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -8,12 +8,12 @@ import { loadDeliveries } from "@/lib/deliveries";
 import { useServerCopy } from "@/lib/server-copy";
 import { AlertsCard } from "@/ui/alerts-card";
 import { SearchBox } from "@/ui/inputs";
-import { Card, DeliveryDayLine, DeliveryPill, Empty, Loading, Page, Row, Title, Txt } from "@/ui/kit";
-import { Header } from "@/ui/shell";
-import { useColors } from "@/ui/theme";
+import { Card, DeliveryDayLine, DeliveryPill, Detail, Empty, Ico, Loading, NoMatch, Row, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { MainTitle } from "@/ui/shell";
+import { space } from "@/ui/theme";
 
 export default function RiderHome() {
-  const c = useColors();
   const router = useRouter();
   const { data, error, offline, refreshing, onRefresh } = useServerCopy("deliveries", loadDeliveries);
   const [search, setSearch] = useState("");
@@ -22,71 +22,62 @@ export default function RiderHome() {
   const shown = list.filter((d) => matchesWords(search, [d.client?.name, d.client?.address].filter(Boolean).join(" ")));
 
   return (
-    <>
-      <Header title="Delivery" />
-      <Page inTabs onRefresh={onRefresh} refreshing={refreshing}>
-        <Title title="My Deliveries" subtitle={list.length > 0 ? `${list.length} to deliver` : "Orders assigned to you appear here"} />
-        <AlertsCard why="Get an alert the moment the office assigns you an order." />
-        {offline && data && (
-          <Txt size={12.5} tone="muted">
-            No internet: this phone&apos;s last copy.
-          </Txt>
-        )}
-        {!data ? (
-          error ? <Empty icon={WifiOff} title="Can't load your deliveries" body={error} /> : <Loading />
-        ) : list.length === 0 ? (
-          <Empty
-            icon={PackageCheck}
-            title={done.length > 0 ? "All caught up" : "No deliveries right now"}
-            body={done.length > 0 ? "You've delivered everything assigned to you." : "They appear here the moment the office assigns you an order."}
-          />
+    <Page
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+      head={
+        <MainTitle title="My Deliveries">
+          {list.length > 0 && <Txt tone="secondary">{list.length} to deliver</Txt>}
+        </MainTitle>
+      }
+      tools={list.length > 3 && <SearchBox value={search} onChange={setSearch} placeholder="Search store or address" />}
+    >
+      <AlertsCard why="Get an alert the moment the office assigns you an order." />
+      {offline && data && (
+        <Txt kind="caption" tone="secondary">
+          No internet: this phone&apos;s last copy.
+        </Txt>
+      )}
+      {!data ? (
+        error ? (
+          <Empty icon={WifiOff} title="Can't load your deliveries" body={error} />
         ) : (
-          <>
-            {list.length > 3 && <SearchBox value={search} onChange={setSearch} placeholder="Search store or address" />}
-            {shown.length === 0 && (
-              <Txt tone="muted" style={{ textAlign: "center", paddingVertical: 24 }}>
-                No deliveries match your search.
-              </Txt>
-            )}
-            {shown.map((d) => (
-              <Card key={d.id} label={`Delivery for ${d.client?.name ?? "unknown client"}`} onPress={() => router.push({ pathname: "/rider/[id]", params: { id: d.id } })}>
-                <Row style={{ justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
-                  <Txt size={15} bold style={{ flex: 1 }}>
-                    {d.client?.name ?? "Unknown client"}
-                  </Txt>
-                  <DeliveryPill status={d.delivery_status} />
-                </Row>
+          <Loading />
+        )
+      ) : list.length === 0 ? (
+        <Empty icon={PackageCheck} title={done.length > 0 ? "All caught up" : "No deliveries right now"} body={done.length > 0 ? "You've delivered everything assigned to you." : "They appear here the moment the office assigns you an order."} />
+      ) : shown.length === 0 ? (
+        <NoMatch>No deliveries match your search.</NoMatch>
+      ) : (
+        <View style={{ gap: space.s }}>
+          {shown.map((d) => (
+            <Card key={d.id} style={{ gap: space.s }} label={`Delivery for ${d.client?.name ?? "unknown client"}`} onPress={() => router.push({ pathname: "/rider/[id]", params: { id: d.id } })}>
+              <Txt bold>{d.client?.name ?? "Unknown client"}</Txt>
+              <Detail icon={MapPin}>{d.client?.address ?? "No address on file"}</Detail>
+              <Row style={{ flexWrap: "wrap", justifyContent: "space-between" }}>
+                <DeliveryPill status={d.delivery_status} />
                 <DeliveryDayLine date={d.expected_delivery_date} status="out_for_delivery" />
-                <Row style={{ gap: 5, marginTop: 5 }}>
-                  <MapPin size={13} color={c.muted} />
-                  <Txt size={13} tone="muted" style={{ flex: 1 }}>
-                    {d.client?.address ?? "No address on file"}
-                  </Txt>
-                  <ChevronRight size={17} color={c.faint} />
-                </Row>
-              </Card>
-            ))}
-          </>
-        )}
-        {done.length > 0 && (
-          <>
-            <Txt size={13} bold tone="muted" style={{ marginTop: 10 }}>
-              Delivered today ({done.length})
-            </Txt>
-            {done.map((d) => (
-              <Row key={d.id} style={{ paddingHorizontal: 4 }}>
-                <CircleCheck size={19} color={c.accent} />
-                <View style={{ flex: 1 }}>
-                  <Txt>{d.clientName}</Txt>
-                  <Txt size={12.5} tone="muted">
-                    {formatDateTime(d.deliveredAt)}
-                  </Txt>
-                </View>
               </Row>
-            ))}
-          </>
-        )}
-      </Page>
-    </>
+            </Card>
+          ))}
+        </View>
+      )}
+      {done.length > 0 && (
+        <View style={{ gap: space.m, marginTop: space.m }}>
+          <Txt kind="headline">Delivered today ({done.length})</Txt>
+          {done.map((d) => (
+            <Row key={d.id} style={{ gap: space.m }}>
+              <Ico of={CircleCheck} tone="secondary" />
+              <View style={{ flex: 1 }}>
+                <Txt>{d.clientName}</Txt>
+                <Txt kind="caption" tone="secondary">
+                  {formatDateTime(d.deliveredAt)}
+                </Txt>
+              </View>
+            </Row>
+          ))}
+        </View>
+      )}
+    </Page>
   );
 }

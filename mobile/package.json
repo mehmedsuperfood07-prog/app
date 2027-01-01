@@ -8,6 +8,7 @@
     "@supabase/supabase-js": "^2.116.0",
     "expo": "~58.1.5",
     "expo-application": "~58.1.2",
+    "expo-blur": "~58.0.7",
     "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
@@ -44,5 +45,14 @@
     "check": "tsc --noEmit",
     "doctor": "expo-doctor"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-camera"
+        ]
+      }
+    }
+  }
 }

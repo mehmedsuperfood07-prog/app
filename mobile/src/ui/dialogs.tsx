@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { Alert, Platform, Text, View } from "react-native";
+import { Alert, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useColors } from "@/ui/theme";
+import { Glass } from "@/ui/glass";
+import { Txt } from "@/ui/kit";
+import { space } from "@/ui/theme";
 
 let message: { text: string; bad: boolean } | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -19,7 +21,6 @@ export function toast(text: string, bad = false): void {
 }
 
 export function ToastHost() {
-  const c = useColors();
   const edge = useSafeAreaInsets();
   const shown = useSyncExternalStore(
     (l) => {
@@ -31,10 +32,14 @@ export function ToastHost() {
   );
   if (!shown) return null;
   return (
-    <View pointerEvents="none" style={{ position: "absolute", left: 16, right: 16, bottom: 88 + edge.bottom }}>
-      <View accessibilityLiveRegion="polite" style={{ backgroundColor: shown.bad ? c.late : c.strong, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 13 }}>
-        <Text style={{ color: shown.bad ? c.background : c.onStrong, fontSize: 14, fontWeight: "600", textAlign: "center" }}>{shown.text}</Text>
-      </View>
+    <View pointerEvents="none" style={{ position: "absolute", left: space.m, right: space.m, bottom: 88 + edge.bottom }}>
+      <Glass corner={space.l}>
+        <View accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
+          <Txt bold tone={shown.bad ? "late" : "text"} style={{ textAlign: "center" }}>
+            {shown.text}
+          </Txt>
+        </View>
+      </Glass>
     </View>
   );
 }

@@ -1,7 +1,7 @@
-import { MapPin, Pencil, Phone, Plus, Users, WifiOff } from "lucide-react-native";
+import { Ellipsis, MapPin, Pencil, Phone, Plus, Users, WifiOff } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { CLIENT_SUBTYPE_LABELS } from "@shared/constants";
 import { formatDateTime, formatRs } from "@shared/format";
 import { matchesWords } from "@shared/search";
@@ -12,18 +12,24 @@ import { useProfile } from "@/lib/session";
 import { useStored } from "@/lib/store";
 import type { Client, SalesCopy } from "@/lib/types";
 import { AlertsCard } from "@/ui/alerts-card";
-import { Chip, SearchBox } from "@/ui/inputs";
-import { Button, Card, Empty, Loading, Row, Title, Txt } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Filter, SearchBox } from "@/ui/inputs";
+import { Button, Card, Empty, IconButton, Loading, NoMatch, Row, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { Sheet, SheetRow } from "@/ui/sheet";
+import { MainTitle } from "@/ui/shell";
+import { space } from "@/ui/theme";
 
+// The page's task: find the shop, tap it, take the order. Everything else about a shop is behind
+// its "more" button.
 export default function Clients() {
-  const c = useColors();
   const router = useRouter();
   const user = useProfile();
   const online = useOnline();
   const copy = useStored<SalesCopy>(copyKey(user?.id ?? ""));
   const [search, setSearch] = useState("");
   const [area, setArea] = useState("");
+  const [more, setMore] = useState<Client | null>(null);
+  const [open, setOpen] = useState(false);
   const { refreshing, onRefresh } = useRefresh(pullSalesCopy);
 
   const mine = useMemo(() => (copy?.clients ?? []).filter((x) => x.active).sort((a, b) => a.name.localeCompare(b.name)), [copy]);
@@ -35,125 +41,122 @@ export default function Clients() {
         .filter((x) => matchesWords(search, [x.name, x.area_name, x.address, x.phone, CLIENT_SUBTYPE_LABELS[x.client_subtype]].filter(Boolean).join(" "))),
     [mine, area, search],
   );
+  const close = () => setOpen(false);
 
   return (
-    <FlatList
-      style={{ backgroundColor: c.background }}
-      contentContainerStyle={{ padding: 16, gap: 10 }}
-      keyboardShouldPersistTaps="handled"
-      initialNumToRender={8}
-      data={shown}
-      keyExtractor={(x) => x.id}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[c.accent]} />}
-      ListHeaderComponent={
-        <View style={{ gap: 12, marginBottom: 4 }}>
-          <Title
-            title="My Clients"
-            subtitle="Tap a client to start a new order"
-            action={
-              <Button small icon={Plus} onPress={() => router.push("/client/new")}>
+    <>
+      <Page
+        inTabs
+        onRefresh={onRefresh}
+        refreshing={refreshing}
+        head={
+          <MainTitle title="My Clients">
+            <Row>
+              <Txt tone="secondary" style={{ flex: 1 }}>
+                Tap a shop to take an order
+              </Txt>
+              <Button kind="plain" icon={Plus} onPress={() => router.push("/client/new")}>
                 Add client
               </Button>
-            }
-          />
-          <AlertsCard why="Get an alert when the office changes one of your orders." />
-          <SearchBox value={search} onChange={setSearch} placeholder="Search name, area, address or phone" />
-          {areas.length > 1 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-              <Chip on={!area} onPress={() => setArea("")}>
-                All areas
-              </Chip>
-              {areas.map(([id, name]) => (
-                <Chip key={id} on={area === id} onPress={() => setArea(id)}>
-                  {name}
-                </Chip>
-              ))}
-            </ScrollView>
-          )}
-          {!online && copy && (
-            <Txt size={12.5} tone="muted">
-              No internet: showing this phone&apos;s copy from {formatDateTime(copy.fetched_at)}.
-            </Txt>
-          )}
-        </View>
-      }
-      ListEmptyComponent={
-        copy ? (
-          mine.length === 0 ? (
-            <Empty icon={Users} title="No clients yet" body="Add your first client, or ask the office to assign some to you." />
+            </Row>
+          </MainTitle>
+        }
+        tools={
+          <>
+            <SearchBox value={search} onChange={setSearch} placeholder="Search your shops" />
+            {areas.length > 1 && <Filter label="Area" all="All areas" value={area} options={areas.map(([key, label]) => ({ key, label }))} onChange={setArea} />}
+          </>
+        }
+        list={{
+          data: shown,
+          keyOf: (x) => x.id,
+          render: (x) => (
+            <ClientRow
+              client={x}
+              onMore={() => {
+                setMore(x);
+                setOpen(true);
+              }}
+            />
+          ),
+          empty: copy ? (
+            mine.length === 0 ? (
+              <Empty icon={Users} title="No clients yet" body="Add your first client, or ask the office to assign some to you." />
+            ) : (
+              <NoMatch>No clients match your search.</NoMatch>
+            )
+          ) : online ? (
+            <Loading />
           ) : (
-            <Txt tone="muted" style={{ textAlign: "center", paddingVertical: 30 }}>
-              No clients match your search.
-            </Txt>
-          )
-        ) : online ? (
-          <Loading />
-        ) : (
-          <Empty icon={WifiOff} title="Can't load your clients" body="Connect to the internet once to load your list. After that it works without internet." />
-        )
-      }
-      renderItem={({ item }) => <ClientCard client={item} />}
-    />
+            <Empty icon={WifiOff} title="Can't load your clients" body="Connect to the internet once to load your list. After that it works without internet." />
+          ),
+        }}
+      >
+        <AlertsCard why="Get an alert when the office changes one of your orders." />
+        {!online && copy && (
+          <Txt kind="caption" tone="secondary">
+            No internet: showing this phone&apos;s copy from {formatDateTime(copy.fetched_at)}.
+          </Txt>
+        )}
+      </Page>
+
+      <Sheet open={open} title={more?.name ?? ""} subtitle={more ? (CLIENT_SUBTYPE_LABELS[more.client_subtype] ?? "Uncategorized") : undefined} onClose={close}>
+        {more?.phone && (
+          <SheetRow icon={Phone} detail={more.phone} onPress={() => void Linking.openURL(`tel:${more.phone}`)}>
+            Call the shop
+          </SheetRow>
+        )}
+        {more?.address && (
+          <SheetRow icon={MapPin} detail={more.address} onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([more.address, more.area_name].filter(Boolean).join(", "))}`)}>
+            Show on the map
+          </SheetRow>
+        )}
+        <SheetRow
+          icon={Pencil}
+          detail="Name, address, phone, contact person"
+          onPress={() => {
+            close();
+            router.push({ pathname: "/client/[id]", params: { id: more!.id } });
+          }}
+        >
+          Edit shop details
+        </SheetRow>
+      </Sheet>
+    </>
   );
 }
 
-function ClientCard({ client: x }: { client: Client }) {
-  const c = useColors();
+function ClientRow({ client: x, onMore }: { client: Client; onMore: () => void }) {
   const router = useRouter();
-  const order = () => router.push({ pathname: "/order/new", params: { client: x.id } });
+  const where = [x.area_name, x.address].filter(Boolean).join(" · ");
   return (
-    <Card>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Take an order for ${x.name}`} onPress={order} style={({ pressed }) => pressed && { opacity: 0.6 }}>
-        <Row style={{ alignItems: "flex-start" }}>
-          <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>
-            <Txt bold tone="onAccentSoft">
-              {x.name.trim().charAt(0).toUpperCase()}
+    <Card style={{ padding: 0, flexDirection: "row", alignItems: "flex-start" }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Take an order for ${x.name}`}
+        onPress={() => router.push({ pathname: "/order/new", params: { client: x.id } })}
+        style={({ pressed }) => ({ flex: 1, padding: space.m, paddingRight: 0, gap: space.s, opacity: pressed ? 0.5 : 1 })}
+      >
+        <View>
+          <Txt bold>{x.name}</Txt>
+          {where !== "" && (
+            <Txt kind="caption" tone="secondary" lines={2}>
+              {where}
             </Txt>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Txt size={15} bold>
-              {x.name}
-            </Txt>
-            <Txt size={12.5} tone="muted">
-              {CLIENT_SUBTYPE_LABELS[x.client_subtype] ?? "Uncategorized"}
-            </Txt>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <Txt bold>{formatRs(x.current_balance)}</Txt>
-            <Txt size={12} tone="muted">
-              balance
-            </Txt>
+          )}
+        </View>
+        {(x.current_balance !== 0 || x.overdue > 0) && (
+          <Row style={{ flexWrap: "wrap" }}>
+            <Txt kind="caption">{x.current_balance < 0 ? `Paid ${formatRs(-x.current_balance)} in advance` : `Owes ${formatRs(x.current_balance)}`}</Txt>
             {x.overdue > 0 && (
-              <Txt size={12} bold tone="late">
+              <Txt kind="caption" bold tone="late">
                 {formatRs(x.overdue)} late
               </Txt>
             )}
-          </View>
-        </Row>
+          </Row>
+        )}
       </Pressable>
-      <Row style={{ marginTop: 11, paddingTop: 10, borderTopWidth: 1, borderTopColor: c.line, justifyContent: "space-between" }}>
-        <Pressable accessible={false} onPress={order} style={{ flex: 1, gap: 3 }}>
-          {(x.area_name || x.address) && (
-            <Row style={{ gap: 5 }}>
-              <MapPin size={13} color={c.muted} />
-              <Txt size={12.5} tone="muted" lines={2} style={{ flex: 1 }}>
-                {[x.area_name, x.address].filter(Boolean).join(" · ")}
-              </Txt>
-            </Row>
-          )}
-          {x.phone && (
-            <Row style={{ gap: 5 }}>
-              <Phone size={13} color={c.muted} />
-              <Txt size={12.5} tone="muted">
-                {x.phone}
-              </Txt>
-            </Row>
-          )}
-        </Pressable>
-        <Button small kind="outline" icon={Pencil} onPress={() => router.push({ pathname: "/client/[id]", params: { id: x.id } })}>
-          Edit
-        </Button>
-      </Row>
+      <IconButton icon={Ellipsis} label={`More about ${x.name}`} onPress={onMore} />
     </Card>
   );
 }

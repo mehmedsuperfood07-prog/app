@@ -1,7 +1,6 @@
 import { CloudOff, LogOut, RefreshCw } from "lucide-react-native";
-import { useState } from "react";
-import { Image, Modal, Pressable, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useState, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
 import { checkInKey, PENDING_CHECK_IN, type PendingCheckIn } from "@/lib/attendance";
 import { useOnline } from "@/lib/net";
 import { PENDING_VISIT, prospectsKey, type PendingVisit } from "@/lib/prospects";
@@ -13,20 +12,21 @@ import { remove, removeAll, useStoredAll } from "@/lib/store";
 import { sendAll } from "@/lib/sync";
 import type { PendingOrder } from "@/lib/types";
 import { confirm } from "@/ui/dialogs";
-import { Row, Txt } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Ico, Row, Txt } from "@/ui/kit";
+import { Sheet, SheetRow } from "@/ui/sheet";
+import { radius, space, TOUCH, useColors } from "@/ui/theme";
 
 export const TEST_COPY = !process.env.EXPO_PUBLIC_SUPABASE_URL!.includes("rwiniskoapgdazevxckc");
 
-// How much of this person's work is still on the phone.
-export function useWaiting(): { waiting: number; refused: number } {
+// How much of this person's work is still on the phone, and of what kind.
+export function useWaiting() {
   const user = useProfile();
-  const all = [
-    ...useStoredAll<PendingOrder>(PENDING_ORDER),
-    ...useStoredAll<PendingCheckIn>(PENDING_CHECK_IN),
-    ...useStoredAll<PendingVisit>(PENDING_VISIT),
-  ].filter((d) => d.user_id === user?.id);
-  return { waiting: all.filter((d) => !d.error).length, refused: all.filter((d) => d.error).length };
+  const mine = <T extends { user_id: string; error?: string | null }>(all: T[]) => all.filter((d) => d.user_id === user?.id);
+  const orders = mine(useStoredAll<PendingOrder>(PENDING_ORDER));
+  const checkIns = mine(useStoredAll<PendingCheckIn>(PENDING_CHECK_IN));
+  const visits = mine(useStoredAll<PendingVisit>(PENDING_VISIT));
+  const all = [...orders, ...checkIns, ...visits];
+  return { waiting: all.filter((d) => !d.error).length, refused: all.filter((d) => d.error).length, orders: orders.length, checkIns: checkIns.length, visits: visits.length };
 }
 
 function SyncStatus() {
@@ -34,17 +34,26 @@ function SyncStatus() {
   const online = useOnline();
   const { waiting, refused } = useWaiting();
   if (online && waiting + refused === 0) return null;
-  const Icon = online ? RefreshCw : CloudOff;
   const words = [waiting > 0 && `${waiting} to send`, refused > 0 && `${refused} not sent`].filter(Boolean).join(", ") || "No internet";
+  const tone = refused ? "late" : "text";
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${words}. Send now`}
       onPress={() => void sendAll()}
-      style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: refused ? c.strong : c.accentSoft }}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: space.s,
+        borderRadius: radius.full,
+        minHeight: TOUCH,
+        paddingHorizontal: space.m,
+        backgroundColor: refused ? c.lateTint : c.sunk,
+        opacity: pressed ? 0.6 : 1,
+      })}
     >
-      <Icon size={14} color={refused ? c.onStrong : c.onAccentSoft} />
-      <Txt size={12.5} bold tone={refused ? "onStrong" : "onAccentSoft"}>
+      <Ico of={online ? RefreshCw : CloudOff} size={16} tone={tone} />
+      <Txt kind="caption" bold tone={tone}>
         {words}
       </Txt>
     </Pressable>
@@ -69,66 +78,54 @@ export async function signOutOfPhone(userId: string | undefined, waiting: number
   await endSession();
 }
 
-export function Header({ title }: { title: string }) {
+function Account() {
   const c = useColors();
-  const edge = useSafeAreaInsets();
   const user = useProfile();
   const { waiting, refused } = useWaiting();
   const [open, setOpen] = useState(false);
+  const role = user?.role ?? "";
   return (
-    <View style={{ paddingTop: edge.top, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.line }}>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Your account"
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => ({ width: TOUCH, height: TOUCH, borderRadius: radius.full, backgroundColor: c.sunk, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+      >
+        <Txt bold>{user?.full_name.trim().charAt(0).toUpperCase() ?? "?"}</Txt>
+      </Pressable>
+      <Sheet open={open} title={user?.full_name ?? ""} subtitle={role.charAt(0).toUpperCase() + role.slice(1)} onClose={() => setOpen(false)}>
+        <SheetRow
+          icon={LogOut}
+          onPress={() => {
+            setOpen(false);
+            void signOutOfPhone(user?.id, waiting + refused);
+          }}
+        >
+          Sign out
+        </SheetRow>
+      </Sheet>
+    </>
+  );
+}
+
+// The top of a main page: its one headline, work still to send, and the person's account.
+export function MainTitle({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <View>
       {TEST_COPY && (
-        <View style={{ backgroundColor: c.lateBack, paddingVertical: 3 }}>
-          <Txt size={11.5} bold tone="late" style={{ textAlign: "center" }}>
-            TEST COPY · not real orders
-          </Txt>
-        </View>
+        <Txt kind="caption" bold tone="late">
+          TEST COPY · not real orders
+        </Txt>
       )}
-      <Row style={{ justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 9 }}>
-        <Row style={{ flexShrink: 1 }}>
-          <Image source={require("../../../public/brand/logo.png")} style={{ width: 62, height: 36 }} resizeMode="contain" accessibilityLabel="Mehmed" />
-          <Txt size={16} bold lines={1}>
-            {title}
-          </Txt>
-        </Row>
-        <Row>
-          <SyncStatus />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Your account"
-            hitSlop={8}
-            onPress={() => setOpen(true)}
-            style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}
-          >
-            <Txt bold tone="onAccent">
-              {user?.full_name.trim().charAt(0).toUpperCase() ?? "?"}
-            </Txt>
-          </Pressable>
-        </Row>
+      <Row style={{ minHeight: TOUCH }}>
+        <Txt kind="title" style={{ flex: 1 }}>
+          {title}
+        </Txt>
+        <SyncStatus />
+        <Account />
       </Row>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable accessibilityLabel="Close" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: "#0006", alignItems: "flex-end", paddingTop: edge.top + 58, paddingRight: 14 }}>
-          <View style={{ backgroundColor: c.surface, borderRadius: 16, minWidth: 220, overflow: "hidden" }}>
-            <View style={{ padding: 15, borderBottomWidth: 1, borderBottomColor: c.line }}>
-              <Txt bold>{user?.full_name ?? ""}</Txt>
-              <Txt size={12.5} tone="muted" style={{ textTransform: "capitalize" }}>
-                {user?.role ?? ""}
-              </Txt>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setOpen(false);
-                void signOutOfPhone(user?.id, waiting + refused);
-              }}
-              style={{ flexDirection: "row", alignItems: "center", gap: 9, padding: 15 }}
-            >
-              <LogOut size={17} color={c.text} />
-              <Txt bold>Sign out</Txt>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
+      {children}
     </View>
   );
 }

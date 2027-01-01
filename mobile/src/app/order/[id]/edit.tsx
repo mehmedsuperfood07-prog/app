@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Store, TriangleAlert, WifiOff } from "lucide-react-native";
+import { ArrowRight, TriangleAlert, WifiOff } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View, type ScrollViewInstance } from "react-native";
 import { netRate } from "@shared/discount";
@@ -8,11 +8,12 @@ import { matchesWords } from "@shared/search";
 import { api } from "@/lib/api";
 import { pullSalesCopy } from "@/lib/sales";
 import type { OrderForEditing, StoreForOrder, StoreOption } from "@/lib/types";
-import { ProductLine, useCart } from "@/ui/cart";
+import { CartBar, ProductLine, useCart } from "@/ui/cart";
 import { toast } from "@/ui/dialogs";
 import { DeliveryDay, SearchBox } from "@/ui/inputs";
-import { Back, Banner, Button, Card, Empty, Loading, Page, Row, Title, Txt } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Back, Banner, Button, Card, Divider, Empty, Ico, Loading, Row, Title, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { radius, space, useColors } from "@/ui/theme";
 
 type Loaded = { order: OrderForEditing; stores: StoreOption[] };
 type Answer = { ok: true; orderId: string; message: string; warning?: string } | { ok: false; error: string; duplicate?: boolean };
@@ -28,8 +29,7 @@ export default function EditOrder() {
 
   if (loaded && loaded.order.status === "placed") return <EditForm {...loaded} />;
   return (
-    <Page>
-      <Back label="Order" home="/salesman/orders" />
+    <Page back={<Back label="Order" home="/salesman/orders" />}>
       {loaded ? (
         <Empty icon={TriangleAlert} title="This order can't be changed any more" body="A rider has it, or it was delivered or cancelled. Call the office to change it." />
       ) : error ? (
@@ -155,55 +155,50 @@ function EditForm({ order, stores }: Loaded) {
   return (
     <Page
       scroll={scroll}
-      footer={
-        <Button onPress={() => void save(false)} busy={saving} disabled={cart.count === 0 || !!opening}>
-          {saving ? "Saving…" : `Save changes · ${cart.count} item${cart.count === 1 ? "" : "s"} · ${formatRs(cart.total)}`}
-        </Button>
-      }
+      back={<Back label="Order" home="/salesman/orders" />}
+      head={<Title title="Edit order" />}
+      footer={<CartBar count={cart.count} total={cart.total} label="Save changes" busyLabel="Saving…" busy={saving} disabled={cart.count === 0 || !!opening} onPress={() => void save(false)} />}
     >
-      <Back label="Order" home="/salesman/orders" />
-      <Title title="Edit order" subtitle={`Balance ${formatRs(client.balance)}${client.creditLimit > 0 ? ` · Limit ${formatRs(client.creditLimit)}` : ""}`} />
-      {error && <Banner icon={TriangleAlert}>{error}</Banner>}
+      {error && (
+        <Banner icon={TriangleAlert} kind="late">
+          {error}
+        </Banner>
+      )}
       {duplicate && (
         <Button kind="outline" onPress={() => void save(true)}>
           {"It's a different order: move it anyway"}
         </Button>
       )}
 
-      <Card style={moved ? { borderColor: c.accent } : undefined}>
-        <Row>
-          <Store size={19} color={c.accent} />
-          <View style={{ flex: 1 }}>
-            {moved && (
-              <Txt size={12} tone="muted">
-                Moved from {order.client.name} · {placeOf(order.client.id)}
-              </Txt>
-            )}
-            <Txt bold>{client.name}</Txt>
-            <Txt size={12.5} tone="muted">
-              {placeOf(client.id)}
+      <Card style={[{ gap: space.m }, moved && { borderColor: c.accent }]}>
+        <View>
+          <Txt kind="headline">{client.name}</Txt>
+          <Txt kind="caption" tone="secondary">
+            {placeOf(client.id)}
+          </Txt>
+          <Txt kind="caption" tone="secondary">
+            Balance {formatRs(client.balance)}
+            {client.creditLimit > 0 ? ` · Limit ${formatRs(client.creditLimit)}` : ""}
+          </Txt>
+          {moved && (
+            <Txt kind="caption" bold tone="accent" style={{ marginTop: space.s }}>
+              Moved from {order.client.name} · {placeOf(order.client.id)}
             </Txt>
-          </View>
-          <Button small kind="outline" disabled={saving} onPress={() => setPicking(!picking)}>
-            {picking ? "Close" : "Change store"}
-          </Button>
-        </Row>
+          )}
+        </View>
+        <Button kind="outline" disabled={saving} onPress={() => setPicking(!picking)}>
+          {picking ? "Close" : "Change store"}
+        </Button>
         {picking && <StorePicker stores={stores.filter((s) => s.id !== order.client.id && s.id !== client.id)} busy={opening} onPick={pick} />}
         {moved && !picking && (
-          <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.line, gap: 8 }}>
+          <View style={{ gap: space.s }}>
+            <Divider />
             <Txt>{rateChanges.length > 0 ? "Rates for this store are different:" : "The rates are the same for this store."}</Txt>
             {rateChanges.map((r) => (
-              <Row key={r.id} style={{ justifyContent: "space-between" }}>
-                <Txt style={{ flex: 1 }}>{r.name}</Txt>
-                <Txt bold>
-                  {formatRs(r.from)} → {formatRs(r.to)}
-                </Txt>
-              </Row>
+              <Change key={r.id} name={r.name} from={r.from} to={r.to} />
             ))}
-            <Txt>
-              Total {formatRs(savedTotal)} → <Txt bold>{formatRs(cart.total)}</Txt>
-            </Txt>
-            <Button small kind="plain" onPress={undo}>
+            <Change name="Total" from={savedTotal} to={cart.total} />
+            <Button kind="plain" onPress={undo}>
               Undo: keep the first store
             </Button>
           </View>
@@ -211,13 +206,15 @@ function EditForm({ order, stores }: Loaded) {
       </Card>
 
       {overBy > 0 && (
-        <Banner icon={TriangleAlert}>
-          {`This order takes ${client.name} ${formatRs(overBy)} over their credit limit. ${moved ? "If a challan was already made, it needs approval first." : "You can still save it."}`}
+        <Banner icon={TriangleAlert} title={`${formatRs(overBy)} over the credit limit`}>
+          {moved ? "If a challan was already made, it needs approval first." : "You can still save the order."}
         </Banner>
       )}
-      {products.map((p) => (
-        <ProductLine key={p.id} product={p} line={cart.lines[p.id]} onChange={cart.change} />
-      ))}
+      <View style={{ gap: space.s }}>
+        {products.map((p) => (
+          <ProductLine key={p.id} product={p} line={cart.lines[p.id]} onChange={cart.change} />
+        ))}
+      </View>
       <DeliveryDay
         value={day}
         missing={missing}
@@ -230,28 +227,39 @@ function EditForm({ order, stores }: Loaded) {
   );
 }
 
+function Change({ name, from, to }: { name: string; from: number; to: number }) {
+  return (
+    <Row>
+      <Txt style={{ flex: 1 }}>{name}</Txt>
+      <Txt tone="secondary">{formatRs(from)}</Txt>
+      <Ico of={ArrowRight} size={16} tone="secondary" />
+      <Txt bold>{formatRs(to)}</Txt>
+    </Row>
+  );
+}
+
 function StorePicker({ stores, busy, onPick }: { stores: StoreOption[]; busy: string | null; onPick: (id: string) => void }) {
   const c = useColors();
   const [search, setSearch] = useState("");
   const found = stores.filter((s) => matchesWords(search, [s.name, s.areaName, s.address, s.phone].filter(Boolean).join(" ")));
   return (
-    <View style={{ marginTop: 12, gap: 8 }}>
-      <SearchBox value={search} onChange={setSearch} placeholder="Search name, area, address or phone" />
+    <View style={{ gap: space.s }}>
+      <SearchBox still value={search} onChange={setSearch} placeholder="Search name, area, address or phone" />
       {found.slice(0, 8).map((s) => (
         <Pressable
           key={s.id}
           accessibilityRole="button"
           disabled={!!busy}
           onPress={() => onPick(s.id)}
-          style={({ pressed }) => ({ padding: 11, borderRadius: 12, backgroundColor: c.sunk, opacity: pressed || busy ? 0.6 : 1 })}
+          style={({ pressed }) => ({ paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.card, borderWidth: 1, borderColor: c.border, opacity: pressed || busy ? 0.6 : 1 })}
         >
           <Txt bold>{busy === s.id ? "Opening…" : s.name}</Txt>
-          <Txt size={12.5} tone="muted">
+          <Txt kind="caption" tone="secondary">
             {[s.areaName ?? "No area", s.address].filter(Boolean).join(" · ")}
           </Txt>
         </Pressable>
       ))}
-      <Txt size={12.5} tone="muted">
+      <Txt kind="caption" tone="secondary">
         {found.length === 0 ? "No stores match." : found.length > 8 ? `${found.length - 8} more: type to narrow them down.` : ""}
       </Txt>
     </View>

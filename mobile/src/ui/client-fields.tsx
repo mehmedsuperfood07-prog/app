@@ -46,7 +46,7 @@ export function ClientFields({ form, areas, onChange, children }: { form: Client
       <Field label="Phone" value={form.phone} onChangeText={(phone) => onChange({ phone })} keyboardType="phone-pad" />
       <Select label="Area" value={form.area_id} options={[{ key: "", label: "No area" }, ...areas.map((a) => ({ key: a.id, label: a.name }))]} onChange={(area_id) => onChange({ area_id })} />
       {children}
-      <Section title="Concerned person">
+      <Section title="Contact person" closed={!form.contact_person_name && !form.contact_person_designation && !form.contact_person_phone}>
         <Field label="Contact name" value={form.contact_person_name} onChangeText={(contact_person_name) => onChange({ contact_person_name })} autoCapitalize="words" />
         <Field label="Designation" value={form.contact_person_designation} onChangeText={(contact_person_designation) => onChange({ contact_person_designation })} autoCapitalize="words" />
         <Field label="Mobile number" value={form.contact_person_phone} onChangeText={(contact_person_phone) => onChange({ contact_person_phone })} keyboardType="phone-pad" />

@@ -1,6 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
+import { LucideProvider } from "lucide-react-native";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -35,9 +36,10 @@ export default function Layout() {
   }, [userId]);
 
   return (
+    <LucideProvider size={24} strokeWidth={1.5} absoluteStrokeWidth>
     <SafeAreaProvider>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background }, animation: "slide_from_right" }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas }, animation: "slide_from_right" }}>
         <Stack.Screen name="index" />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" options={{ animation: "none" }} />
@@ -68,6 +70,7 @@ export default function Layout() {
       <UpdateNotice />
       <ToastHost />
     </SafeAreaProvider>
+    </LucideProvider>
   );
 }
 

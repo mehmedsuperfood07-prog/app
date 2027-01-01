@@ -1,17 +1,16 @@
 import { MonitorSmartphone } from "lucide-react-native";
 import { Linking } from "react-native";
 import { useProfile } from "@/lib/session";
-import { Button, Empty, Page } from "@/ui/kit";
-import { Header } from "@/ui/shell";
+import { Button, Empty } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { MainTitle } from "@/ui/shell";
 
 // The office works on the website and in the ERP; this app is for the field.
 export default function Office() {
   const user = useProfile();
   const admin = user?.role === "admin";
   return (
-    <>
-      <Header title="Office" />
-      <Page inTabs>
+      <Page head={<MainTitle title="Office" />}>
         <Empty
           icon={MonitorSmartphone}
           title={admin ? "The office uses the website" : "Your work is in the ERP"}
@@ -20,6 +19,5 @@ export default function Office() {
           <Button onPress={() => void Linking.openURL(admin ? process.env.EXPO_PUBLIC_API_URL! : "https://erp.mehmedsuperfood.pk")}>{admin ? "Open the website" : "Open the ERP"}</Button>
         </Empty>
       </Page>
-    </>
   );
 }

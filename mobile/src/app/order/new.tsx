@@ -1,7 +1,7 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { TriangleAlert } from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
-import type { ScrollViewInstance } from "react-native";
+import { View, type ScrollViewInstance } from "react-native";
 import { formatRs, todayPakistanISO } from "@shared/format";
 import { isOnline } from "@/lib/net";
 import { quickPosition } from "@/lib/position";
@@ -9,10 +9,12 @@ import { copyKey, productsFor, queueOrder, sendOrders } from "@/lib/sales";
 import { useProfile } from "@/lib/session";
 import { useStored } from "@/lib/store";
 import type { Client, Place, SalesCopy } from "@/lib/types";
-import { ProductLine, useCart } from "@/ui/cart";
+import { CartBar, ProductLine, useCart } from "@/ui/cart";
 import { toast } from "@/ui/dialogs";
 import { DeliveryDay } from "@/ui/inputs";
-import { Back, Banner, Button, Empty, Page, Title } from "@/ui/kit";
+import { Back, Banner, Empty, Title } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { space } from "@/ui/theme";
 
 export default function NewOrder() {
   const { client: id } = useLocalSearchParams<{ client?: string }>();
@@ -22,8 +24,7 @@ export default function NewOrder() {
   if (!id) return <Redirect href="/salesman" />;
   if (!copy || !client) {
     return (
-      <Page>
-        <Back label="My Clients" home="/salesman" />
+      <Page back={<Back label="My Clients" home="/salesman" />}>
         <Empty icon={TriangleAlert} title="Can't find this client" body="Connect to the internet once to load your client list." />
       </Page>
     );
@@ -79,33 +80,33 @@ function OrderForm({ copy, client }: { copy: SalesCopy; client: Client }) {
   return (
     <Page
       scroll={scroll}
-      footer={
-        <Button onPress={submit} busy={saving} disabled={cart.count === 0}>
-          {saving ? "Placing order…" : cart.count > 0 ? `Place order · ${cart.count} item${cart.count === 1 ? "" : "s"} · ${formatRs(cart.total)}` : "Place order"}
-        </Button>
+      back={<Back label="My Clients" home="/salesman" />}
+      head={
+        <Title
+          title={client.name}
+          subtitle={[client.area_name ?? "No area", `Balance ${formatRs(client.current_balance)}`, client.credit_limit > 0 && `Limit ${formatRs(client.credit_limit)}`].filter(Boolean).join(" · ")}
+        />
       }
+      footer={<CartBar count={cart.count} total={cart.total} label="Place order" busyLabel="Placing order…" busy={saving} disabled={cart.count === 0} onPress={submit} />}
     >
-      <Back label="My Clients" home="/salesman" />
-      <Title
-        title={client.name}
-        subtitle={[client.area_name ?? "No area", `Balance ${formatRs(client.current_balance)}`, client.credit_limit > 0 && `Limit ${formatRs(client.credit_limit)}`].filter(Boolean).join(" · ")}
-      />
-      {error && <Banner>{error}</Banner>}
+      {error && <Banner kind="late">{error}</Banner>}
       {client.overdue > 0 && (
-        <Banner kind="late" icon={TriangleAlert}>
-          {`${client.name} has ${formatRs(client.overdue)} past its due date${client.oldest_days_late ? `, the oldest ${client.oldest_days_late} days late` : ""}. You can still take the order, but the office can only send the goods once the Sales Manager or CEO approves.`}
+        <Banner kind="late" icon={TriangleAlert} title={`${formatRs(client.overdue)} is late${client.oldest_days_late ? `, up to ${client.oldest_days_late} days` : ""}`}>
+          You can take the order, but the office can only send the goods once the Sales Manager or CEO approves.
         </Banner>
       )}
       {overBy > 0 && (
-        <Banner icon={TriangleAlert}>{`This order takes ${client.name} ${formatRs(overBy)} over their credit limit. You can still place it; the office will see it.`}</Banner>
+        <Banner icon={TriangleAlert} title={`${formatRs(overBy)} over the credit limit`}>You can still place the order; the office will see it.</Banner>
       )}
       {products.length === 0 ? (
         <Empty icon={TriangleAlert} title="No products on this phone yet" body="Connect to the internet once to load them." />
       ) : (
         <>
-          {products.map((p) => (
-            <ProductLine key={p.id} product={p} line={cart.lines[p.id]} onChange={change} />
-          ))}
+          <View style={{ gap: space.s }}>
+            {products.map((p) => (
+              <ProductLine key={p.id} product={p} line={cart.lines[p.id]} onChange={change} />
+            ))}
+          </View>
           <DeliveryDay
             value={day}
             missing={missing}

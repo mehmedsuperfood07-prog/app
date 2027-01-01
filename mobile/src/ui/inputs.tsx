@@ -1,48 +1,105 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { CalendarDays, Check, ChevronDown, Search } from "lucide-react-native";
+import { CalendarDays, ChevronDown, ListFilter, Search, X } from "lucide-react-native";
 import { createElement, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Platform, Pressable, TextInput, View } from "react-native";
 import { addDaysToISODate, describeDeliveryDate, formatDeliveryDate, todayPakistanISO } from "@shared/format";
-import { Card, Labelled, Row, Txt, useInputStyle } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Glass } from "@/ui/glass";
+import { Card, Ico, IconButton, Labelled, Row, Txt, useInputStyle } from "@/ui/kit";
+import { Sheet, SheetRow } from "@/ui/sheet";
+import { radius, space, TOUCH, type, useColors } from "@/ui/theme";
 
-export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+// Floats over the list it searches (Page's `tools`); `still` is the one lying in a card.
+export function SearchBox({ value, onChange, placeholder, still }: { value: string; onChange: (v: string) => void; placeholder: string; still?: boolean }) {
   const c = useColors();
-  return (
-    <View style={{ justifyContent: "center" }}>
+  const inside = (
+    <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.m, height: TOUCH }}>
+      <Ico of={Search} size={20} tone="secondary" />
       <TextInput
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={c.faint}
+        placeholderTextColor={c.secondary}
         accessibilityLabel={placeholder}
         autoCorrect={false}
         returnKeyType="search"
-        style={[useInputStyle(), { paddingLeft: 42 }]}
+        style={{ flex: 1, height: TOUCH, minWidth: 0, paddingVertical: 0, paddingHorizontal: space.s, color: c.text, fontSize: type.body.fontSize }}
       />
-      <Search size={18} color={c.faint} style={{ position: "absolute", left: 14 }} />
+      {value !== "" && <IconButton icon={X} label="Clear the search" onPress={() => onChange("")} />}
     </View>
+  );
+  if (still) return <View style={{ backgroundColor: c.sunk, borderRadius: radius.full }}>{inside}</View>;
+  return (
+    <Glass corner={TOUCH / 2} style={{ flex: 1 }}>
+      {inside}
+    </Glass>
   );
 }
 
 export type Option = { key: string; label: string; group?: string };
 
-export function Select({
-  label,
-  value,
-  options,
-  onChange,
-  style,
-}: {
-  label: string;
-  value: string;
-  options: Option[];
-  onChange: (key: string) => void;
-  style?: object;
-}) {
+function Options({ options, value, onPick }: { options: Option[]; value: string; onPick: (key: string) => void }) {
+  return options.map((o, i) => (
+    <View key={o.key || "none"}>
+      {o.group && o.group !== options[i - 1]?.group && (
+        <Txt kind="caption" bold tone="secondary" style={{ paddingHorizontal: space.m, paddingTop: space.m, paddingBottom: space.s }}>
+          {o.group}
+        </Txt>
+      )}
+      <SheetRow chosen={o.key === value} onPress={() => onPick(o.key)}>
+        {o.label}
+      </SheetRow>
+    </View>
+  ));
+}
+
+// Beside the search: one list to narrow by, folded away until it is wanted.
+export function Filter({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: Option[]; onChange: (key: string) => void }) {
   const c = useColors();
-  const edge = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const chosen = options.find((o) => o.key === value);
+  return (
+    <>
+      <Glass corner={TOUCH / 2}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${chosen?.label ?? all}. Change`}
+          onPress={() => setOpen(true)}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: space.s,
+            height: TOUCH,
+            minWidth: TOUCH,
+            maxWidth: 144,
+            paddingHorizontal: chosen ? space.m : 0,
+            backgroundColor: chosen ? c.accentTint : undefined,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Ico of={ListFilter} size={chosen ? 20 : 24} tone={chosen ? "accent" : "text"} />
+          {chosen && (
+            <Txt kind="caption" bold tone="accent" lines={1} style={{ flexShrink: 1 }}>
+              {chosen.label}
+            </Txt>
+          )}
+        </Pressable>
+      </Glass>
+      <Sheet open={open} title={label} onClose={() => setOpen(false)}>
+        <Options
+          options={[{ key: "", label: all }, ...options]}
+          value={value}
+          onPick={(key) => {
+            onChange(key);
+            setOpen(false);
+          }}
+        />
+      </Sheet>
+    </>
+  );
+}
+
+export function Select({ label, value, options, onChange, style }: { label: string; value: string; options: Option[]; onChange: (key: string) => void; style?: object }) {
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.key === value);
   return (
@@ -51,62 +108,48 @@ export function Select({
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${chosen?.label ?? "nothing chosen"}`}
         onPress={() => setOpen(true)}
-        style={[useInputStyle(), { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }]}
+        style={[useInputStyle(), { flexDirection: "row", alignItems: "center", gap: space.s }]}
       >
-        <Txt size={15} lines={1} style={{ flex: 1 }}>
+        <Txt lines={1} style={{ flex: 1 }}>
           {chosen?.label ?? "Choose…"}
         </Txt>
-        <ChevronDown size={17} color={c.muted} />
+        <Ico of={ChevronDown} size={20} tone="secondary" />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable accessibilityLabel="Close" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: "#0008", justifyContent: "flex-end" }}>
-          <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "75%", paddingBottom: edge.bottom }}>
-            <Txt bold size={16} style={{ padding: 18, paddingBottom: 8 }}>
-              {label}
-            </Txt>
-            <ScrollView>
-              {options.map((o, i) => (
-                <View key={o.key || "none"}>
-                  {o.group && o.group !== options[i - 1]?.group && (
-                    <Txt size={12} bold tone="muted" style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 4 }}>
-                      {o.group}
-                    </Txt>
-                  )}
-                  <Pressable
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: o.key === value }}
-                    onPress={() => {
-                      onChange(o.key);
-                      setOpen(false);
-                    }}
-                    style={({ pressed }) => ({ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 14, backgroundColor: pressed ? c.sunk : undefined })}
-                  >
-                    <Txt size={15} bold={o.key === value}>
-                      {o.label}
-                    </Txt>
-                    {o.key === value && <Check size={18} color={c.accent} />}
-                  </Pressable>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
+      <Sheet open={open} title={label} onClose={() => setOpen(false)}>
+        <Options
+          options={options}
+          value={value}
+          onPick={(key) => {
+            onChange(key);
+            setOpen(false);
+          }}
+        />
+      </Sheet>
     </Labelled>
   );
 }
 
-export function Chip({ children, on, onPress }: { children: string; on: boolean; onPress: () => void }) {
+export function Chip({ children, on, onPress, tight }: { children: string; on: boolean; onPress: () => void; tight?: boolean }) {
   const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
-      hitSlop={4}
       onPress={onPress}
-      style={{ backgroundColor: on ? c.accent : c.sunk, borderWidth: 1, borderColor: on ? c.accent : c.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}
+      style={({ pressed }) => ({
+        minHeight: TOUCH,
+        minWidth: TOUCH,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: on ? c.accentTint : c.surface,
+        borderWidth: 1,
+        borderColor: on ? c.accent : c.border,
+        borderRadius: radius.full,
+        paddingHorizontal: tight ? 0 : space.m,
+        opacity: pressed ? 0.6 : 1,
+      })}
     >
-      <Txt size={13} bold tone={on ? "onAccent" : "muted"}>
+      <Txt bold={on} tone={on ? "accent" : "text"}>
         {children}
       </Txt>
     </Pressable>
@@ -133,19 +176,17 @@ export function DayInput({ value, min, onChange, empty }: { value: string; min: 
   const c = useColors();
   const input = useInputStyle();
   if (Platform.OS === "web") {
-    return createElement("input", { type: "date", value, min, "aria-label": empty, onChange: (e: { target: { value: string } }) => onChange(e.target.value), style: { ...input, padding: 12, border: `1px solid ${c.border}` } });
+    return createElement("input", { type: "date", value, min, "aria-label": empty, onChange: (e: { target: { value: string } }) => onChange(e.target.value), style: { ...input, boxSizing: "border-box", padding: "8px 16px", borderStyle: "solid" } });
   }
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={value ? `Date: ${formatDeliveryDate(value)}. Change` : empty}
       onPress={() => openCalendar(value, min, onChange)}
-      style={[input, { flexDirection: "row", alignItems: "center", gap: 9 }]}
+      style={[input, { flexDirection: "row", alignItems: "center", gap: space.s }]}
     >
-      <CalendarDays size={17} color={c.accent} />
-      <Txt size={15} tone={value ? "text" : "muted"}>
-        {value ? formatDeliveryDate(value) : empty}
-      </Txt>
+      <Ico of={CalendarDays} size={20} tone="secondary" />
+      <Txt tone={value ? "text" : "secondary"}>{value ? formatDeliveryDate(value) : empty}</Txt>
     </Pressable>
   );
 }
@@ -155,30 +196,28 @@ export function DeliveryDay({ value, onChange, missing }: { value: string; onCha
   const c = useColors();
   const today = todayPakistanISO();
   return (
-    <Card style={missing ? { borderColor: c.accent, borderWidth: 2 } : undefined}>
-      <Row style={{ gap: 8, marginBottom: 10 }}>
-        <CalendarDays size={17} color={c.accent} />
-        <Txt bold>Expected delivery date</Txt>
-      </Row>
-      <Row style={{ flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-        {[
-          ["Today", 0],
-          ["Tomorrow", 1],
-          ["In 2 days", 2],
-        ].map(([label, days]) => {
-          const day = addDaysToISODate(today, days as number);
-          return (
-            <Chip key={label} on={value === day} onPress={() => onChange(day)}>
-              {label as string}
-            </Chip>
-          );
-        })}
-      </Row>
-      <DayInput value={value} min={today} onChange={onChange} empty="Other date" />
-      <Txt size={13} bold={!!value || missing} tone={missing ? "accent" : value ? "text" : "muted"} style={{ marginTop: 9 }}>
-        {value ? `Delivery: ${describeDeliveryDate(value)}` : missing ? "Choose a delivery date to place this order." : "Choose when the client wants this delivered."}
-      </Txt>
+    <Card style={[{ gap: space.m }, missing && { borderColor: c.late }]}>
+      <View>
+        <Txt kind="headline">Delivery date</Txt>
+        <Txt tone={missing ? "late" : "secondary"}>{value ? describeDeliveryDate(value) : missing ? "Choose a delivery date to place this order." : "When does the shop want it?"}</Txt>
+      </View>
+      <View style={{ gap: space.s }}>
+        <Row style={{ flexWrap: "wrap" }}>
+          {[
+            ["Today", 0],
+            ["Tomorrow", 1],
+            ["In 2 days", 2],
+          ].map(([label, days]) => {
+            const day = addDaysToISODate(today, days as number);
+            return (
+              <Chip key={label} on={value === day} onPress={() => onChange(day)}>
+                {label as string}
+              </Chip>
+            );
+          })}
+        </Row>
+        <DayInput value={value} min={today} onChange={onChange} empty="Other date" />
+      </View>
     </Card>
   );
 }
-

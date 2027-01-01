@@ -8,7 +8,8 @@ import { useServerCopy } from "@/lib/server-copy";
 import { ClientFields, EMPTY_CLIENT, type ClientForm } from "@/ui/client-fields";
 import { toast } from "@/ui/dialogs";
 import { Select } from "@/ui/inputs";
-import { Back, Banner, Button, Field, Page, Title } from "@/ui/kit";
+import { Back, Banner, Button, Field, Title } from "@/ui/kit";
+import { Page } from "@/ui/page";
 
 export default function NewClient() {
   const router = useRouter();
@@ -53,10 +54,10 @@ export default function NewClient() {
           {saving ? "Adding…" : "Add client"}
         </Button>
       }
+      back={<Back label="My Clients" home="/salesman" />}
+      head={<Title title="New client" subtitle="You can take an order as soon as it is saved." />}
     >
-      <Back label="My Clients" home="/salesman" />
-      <Title title="New Client" subtitle="Usable immediately, no approval needed" />
-      {(error ?? (areas ? null : areasError)) && <Banner icon={error ? undefined : WifiOff}>{error ?? areasError}</Banner>}
+      {(error ?? (areas ? null : areasError)) && <Banner kind={error ? "late" : "info"} icon={error ? undefined : WifiOff}>{error ?? areasError}</Banner>}
       <ClientFields form={form} areas={areas ?? []} onChange={(next) => setForm((f) => ({ ...f, ...next }))}>
         <Select
           label="Payment term"

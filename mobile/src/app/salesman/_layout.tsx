@@ -1,30 +1,26 @@
 import { CalendarCheck, Footprints, Receipt, Store } from "lucide-react-native";
 import { Tabs } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Header } from "@/ui/shell";
-import { useColors } from "@/ui/theme";
+import { useWaiting } from "@/ui/shell";
+import { TabBar } from "@/ui/tab-bar";
 
 export default function SalesmanTabs() {
-  const c = useColors();
-  const edge = useSafeAreaInsets();
+  const { orders, checkIns, visits } = useWaiting();
+  const tabs = [
+    { name: "index", label: "Clients", icon: Store },
+    { name: "orders", label: "Orders", icon: Receipt, waiting: orders },
+    { name: "attendance", label: "Attendance", icon: CalendarCheck, waiting: checkIns },
+    { name: "prospects", label: "Prospects", icon: Footprints, waiting: visits },
+  ];
   return (
-    <>
-      <Header title="Sales" />
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: c.accent,
-          tabBarInactiveTintColor: c.muted,
-          tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.line, height: 64 + edge.bottom, paddingTop: 5 },
-          tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
-          tabBarHideOnKeyboard: true,
-        }}
-      >
-        <Tabs.Screen name="index" options={{ title: "Clients", tabBarIcon: ({ color }) => <Store size={22} color={color as string} /> }} />
-        <Tabs.Screen name="orders" options={{ title: "Orders", tabBarIcon: ({ color }) => <Receipt size={22} color={color as string} /> }} />
-        <Tabs.Screen name="attendance" options={{ title: "Attendance", tabBarIcon: ({ color }) => <CalendarCheck size={22} color={color as string} /> }} />
-        <Tabs.Screen name="prospects" options={{ title: "Prospects", tabBarIcon: ({ color }) => <Footprints size={22} color={color as string} /> }} />
-      </Tabs>
-    </>
+    <Tabs
+      screenOptions={{ headerShown: false }}
+      tabBar={({ state, navigateToTab }) => (
+        <TabBar tabs={tabs} active={state.routes[state.index].name} onPick={(name) => navigateToTab(state.routes.find((r) => r.name === name)!.key)} />
+      )}
+    >
+      {tabs.map((t) => (
+        <Tabs.Screen key={t.name} name={t.name} options={{ title: t.label }} />
+      ))}
+    </Tabs>
   );
 }

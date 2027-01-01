@@ -6,7 +6,8 @@ import { api } from "@/lib/api";
 import { pullSalesCopy } from "@/lib/sales";
 import { ClientFields, EMPTY_CLIENT, type ClientForm } from "@/ui/client-fields";
 import { toast } from "@/ui/dialogs";
-import { Back, Banner, Button, Empty, Loading, Page, Title, Txt } from "@/ui/kit";
+import { Back, Banner, Button, Empty, Loading, Title, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
 
 type Loaded = {
   client: { [K in keyof Omit<ClientForm, "area_id">]: ClientForm[K] | null } & { area: { id: string; name: string } | null };
@@ -65,8 +66,7 @@ export default function EditClient() {
 
   if (!loaded) {
     return (
-      <Page>
-        <Back label="My Clients" home="/salesman" />
+      <Page back={<Back label="My Clients" home="/salesman" />}>
         {error ? <Empty icon={WifiOff} title="Can't open this shop" body={error} /> : <Loading />}
       </Page>
     );
@@ -79,12 +79,12 @@ export default function EditClient() {
           {saving ? "Saving…" : "Save changes"}
         </Button>
       }
+      back={<Back label="My Clients" home="/salesman" />}
+      head={<Title title="Edit shop" subtitle={loaded.name} />}
     >
-      <Back label="My Clients" home="/salesman" />
-      <Title title="Edit shop" subtitle={loaded.name} />
-      {error && <Banner>{error}</Banner>}
+      {error && <Banner kind="late">{error}</Banner>}
       <ClientFields form={form} areas={loaded.areas} onChange={(next) => setForm((f) => ({ ...f, ...next }))} />
-      <Txt size={12.5} tone="muted">
+      <Txt kind="caption" tone="secondary">
         The credit limit, payment term and balance are set by the office. Every change you save here is shown to the office with your name.
       </Txt>
     </Page>

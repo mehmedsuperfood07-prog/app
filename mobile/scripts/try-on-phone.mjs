@@ -40,6 +40,13 @@ async function see(what, seconds = 30) {
     now = screen();
     const found = now.find((n) => (what instanceof RegExp ? what.test(n.text) : n.text.startsWith(what)));
     if (found) return found;
+    // A slow virtual phone sometimes says that its own home screen has stopped answering, on top
+    // of our app. Only that one is waved away: our app not answering is a real failure.
+    if (now.some((n) => /Launcher isn.t responding/.test(n.text))) {
+      const go = now.find((n) => n.text === "Wait");
+      if (go) sh("input", "tap", String(go.x), String(go.y));
+      console.log("(the virtual phone's own home screen froze: waited)");
+    }
     await wait(700);
   }
   shot("not-found");
@@ -69,6 +76,13 @@ const hideKeyboard = async () => {
   await wait(500);
 };
 const start = () => sh("monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1");
+const inFront = () => quiet(() => sh("dumpsys", "window")).match(/mCurrentFocus=.*/)?.[0] ?? "";
+
+// What the phone wrote down about our app, and whether it ever stopped by itself: an error in
+// its own code, a crash in Android's part of it, or not answering.
+const readLog = () => quiet(() => adb("logcat", "-d", "-v", "brief", "AndroidRuntime:E", "ReactNativeJS:W", "DEBUG:F", "libc:F", "ActivityManager:I", "*:S"));
+const crashIn = (log) => [`Process: ${APP}`, `>>> ${APP} <<<`, `ANR in ${APP}`].find((sign) => log.includes(sign));
+
 const internet = async (on) => {
   sh("cmd", "connectivity", "airplane-mode", on ? "disable" : "enable");
   await wait(on ? 8000 : 3000);
@@ -83,9 +97,20 @@ let failed = null;
 try {
   await step("Installs and starts", async () => {
     adb("install", "-r", apk);
+    quiet(() => adb("logcat", "-G", "16M"));
+    // The virtual phone is still busy just after it starts, and can push our app to the back.
+    for (let i = 0; i < 40 && !/launcher/i.test(inFront()); i++) await wait(1500);
+    await wait(10_000);
     adb("logcat", "-c");
     start();
-    await see("Sign in", 90);
+    try {
+      await see("Sign in", 60);
+    } catch (err) {
+      if (crashIn(readLog()) || inFront().includes(APP)) throw err;
+      console.log(`(the phone had put another screen in front, and our app hadn't stopped: opened again. ${inFront()})`);
+      start();
+      await see("Sign in", 60);
+    }
   });
   await step("Reaches the server and refuses a wrong password", async () => {
     await fill("Email", "nobody@example.com");
@@ -123,8 +148,16 @@ try {
     await step("Takes an order with no internet", async () => {
       await tap("Take an order for");
       await tap("Add one");
-      const today = () => screen().find((n) => /^Today$/.test(n.text));
-      for (let i = 0; i < 8 && !today(); i++) sh("input", "swipe", "500", "1700", "500", "700", "250");
+      // Clear of the floating Place order button, which would take the tap instead.
+      const clear = () => {
+        const now = screen();
+        const place = now.find((n) => n.text === "Place order");
+        return now.some((n) => n.text === "Today" && (!place || n.y < place.y - 300));
+      };
+      for (let i = 0; i < 10 && !clear(); i++) {
+        sh("input", "swipe", "500", "1300", "500", "700", "400");
+        await wait(600);
+      }
       await tap(/^Today$/);
       await tap("Place order");
       await see("Waiting to send", 20);
@@ -191,11 +224,13 @@ try {
 } catch (err) {
   failed = err;
 }
-const log = quiet(() => adb("logcat", "-d", "-v", "brief", "AndroidRuntime:E", "ReactNativeJS:W", "*:S"));
+const log = readLog();
 writeFileSync("phone-screens/log.txt", log);
-if (/FATAL EXCEPTION/.test(log)) failed ??= new Error("The app crashed.");
+const crash = crashIn(log);
+if (crash) failed = new Error(`The app stopped by itself (${crash}). ${failed?.message ?? ""}`);
 if (failed) {
-  console.error(`✘ ${failed.message}\n${log.slice(-3500)}`);
+  const about = log.split("\n").filter((l) => !l.startsWith("I/ActivityManager") || l.includes(APP));
+  console.error(`✘ ${failed.message}\n${about.join("\n").slice(-6000)}`);
   process.exit(1);
 }
 console.log("All good.");

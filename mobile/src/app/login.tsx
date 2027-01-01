@@ -1,13 +1,13 @@
 import { Eye, EyeOff } from "lucide-react-native";
 import { useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, View } from "react-native";
 import { signIn, useSignedOutNotice } from "@/lib/session";
-import { Banner, Button, Card, Field, Page, Txt } from "@/ui/kit";
+import { Banner, Button, Field, IconButton, Title, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
 import { TEST_COPY } from "@/ui/shell";
-import { useColors } from "@/ui/theme";
+import { space } from "@/ui/theme";
 
 export default function Login() {
-  const c = useColors();
   const notice = useSignedOutNotice();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,34 +29,32 @@ export default function Login() {
   }
 
   return (
-    <Page>
-      <View style={{ alignItems: "center", paddingTop: 36, paddingBottom: 14, gap: 6 }}>
-        <Image source={require("../../../public/brand/logo.png")} style={{ width: 190, height: 110 }} resizeMode="contain" accessibilityLabel="Mehmed" />
-        <Txt size={20} bold>
-          Mehmed Orders
-        </Txt>
-        {TEST_COPY && (
-          <Txt size={13} bold tone="late">
-            TEST COPY · not real orders
-          </Txt>
-        )}
-      </View>
-      <Card style={{ padding: 18, gap: 15 }}>
-        <Txt size={17} bold>
-          Sign in to your staff account
-        </Txt>
-        {(error ?? notice) && <Banner>{error ?? notice}</Banner>}
-        <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="username" returnKeyType="next" />
-        <View>
-          <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false} autoComplete="current-password" returnKeyType="go" onSubmitEditing={submit} />
-          <Pressable accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"} hitSlop={8} onPress={() => setShown(!shown)} style={{ position: "absolute", right: 12, bottom: 13 }}>
-            {shown ? <EyeOff size={21} color={c.muted} /> : <Eye size={21} color={c.muted} />}
-          </Pressable>
+    <Page
+      head={
+        <View style={{ paddingTop: space.xxl, gap: space.l }}>
+          <Image source={require("../../../public/brand/logo.png")} style={{ width: 144, height: 84 }} resizeMode="contain" accessibilityLabel="Mehmed" />
+          <View>
+            {TEST_COPY && (
+              <Txt kind="caption" bold tone="late">
+                TEST COPY · not real orders
+              </Txt>
+            )}
+            <Title title="Mehmed Orders" subtitle="Use your staff email and password." />
+          </View>
         </View>
-        <Button onPress={submit} busy={busy}>
-          {busy ? "Signing in…" : "Sign in"}
-        </Button>
-      </Card>
+      }
+    >
+      {(error ?? notice) && <Banner kind={error ? "late" : "info"}>{error ?? notice}</Banner>}
+      <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="username" returnKeyType="next" />
+      <View>
+        <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false} autoComplete="current-password" returnKeyType="go" onSubmitEditing={submit} />
+        <View style={{ position: "absolute", right: 0, bottom: 0 }}>
+          <IconButton icon={shown ? EyeOff : Eye} label={shown ? "Hide password" : "Show password"} onPress={() => setShown(!shown)} />
+        </View>
+      </View>
+      <Button onPress={submit} busy={busy} style={{ marginTop: space.s }}>
+        {busy ? "Signing in…" : "Sign in"}
+      </Button>
     </Page>
   );
 }

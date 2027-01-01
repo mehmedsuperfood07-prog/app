@@ -38,6 +38,15 @@ Read only when the person marks attendance, takes an order, hands goods over or 
 Android says when a place comes from a fake-location app: attendance is refused, and the office
 sees the try on the ERP's Field check-ins page.
 
+## How it looks
+
+The rules are in `src/ui/theme.ts`; screens use its names, never a colour code or a loose number.
+
+- **One main thing per screen:** one title and one solid green button. What is needed less often is folded away (a discount on an order line, a contact person) or behind "more" and the filter.
+- **Colour:** neutrals, and one accent (Mehmed's green) for the main button, what is chosen or under way, and key figures. Red only for late money and things that went wrong.
+- **Spacing:** 8, 16, 24, 32, 48. **Text:** four styles (title, headline, body, caption) in two weights. **Icons:** Lucide, 24 with a 1.5 line, set once in `_layout.tsx`. Nothing to tap is under 48.
+- **Glass** (`src/ui/glass.tsx`) is only for what floats: the menu bar, search, filters, sheets, messages, and the strip behind the main button. It blurs on Android 12 and newer; older phones get a nearly solid surface. Android has no real bending of light at the edge, so a thin lit rim stands in for it. Text on it reads at 4.5:1 or better, except green, which goes on a tint or a surface.
+
 ## Working on it
 
 ```

@@ -1,7 +1,7 @@
-import { ReceiptText } from "lucide-react-native";
+import { CloudOff, ReceiptText } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, RefreshControl, View } from "react-native";
+import { View } from "react-native";
 import { formatDateTime, formatDeliveryDate, formatRs } from "@shared/format";
 import { matchesWords } from "@shared/search";
 import { useRefresh } from "@/lib/refresh";
@@ -11,8 +11,10 @@ import { remove, useStored, useStoredAll } from "@/lib/store";
 import type { OrderRow, PendingOrder, SalesCopy } from "@/lib/types";
 import { confirm, toast } from "@/ui/dialogs";
 import { SearchBox } from "@/ui/inputs";
-import { Banner, Button, Card, DeliveryDayLine, Empty, OrderPill, orderStatusLabel, Pill, Row, Title, Txt } from "@/ui/kit";
-import { useColors } from "@/ui/theme";
+import { Button, Card, DeliveryDayLine, Empty, NoMatch, OrderPill, orderStatusLabel, Pill, Row, Txt } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { MainTitle } from "@/ui/shell";
+import { space, useColors } from "@/ui/theme";
 
 const pull = async () => {
   await sendOrders();
@@ -20,7 +22,6 @@ const pull = async () => {
 };
 
 export default function Orders() {
-  const c = useColors();
   const router = useRouter();
   const user = useProfile();
   const copy = useStored<SalesCopy>(copyKey(user?.id ?? ""));
@@ -37,56 +38,53 @@ export default function Orders() {
   const count = mine.length + sent.length;
 
   return (
-    <FlatList
-      style={{ backgroundColor: c.background }}
-      contentContainerStyle={{ padding: 16, gap: 10 }}
-      keyboardShouldPersistTaps="handled"
-      data={shown}
-      keyExtractor={(o) => o.id}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[c.accent]} />}
-      ListHeaderComponent={
-        <View style={{ gap: 12, marginBottom: pending.length ? 0 : 4 }}>
-          <Title title="My Orders" subtitle={count ? `${count} order${count === 1 ? "" : "s"} placed` : "Every order you've placed"} />
-          {count > 0 && <SearchBox value={search} onChange={setSearch} placeholder="Search store, date, amount or status" />}
+    <Page
+      inTabs
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+      head={<MainTitle title="My Orders" />}
+      tools={count > 0 && <SearchBox value={search} onChange={setSearch} placeholder="Search store, date, amount or status" />}
+      list={{
+        data: shown,
+        keyOf: (o) => o.id,
+        render: (o) => <Sent order={o} onPress={() => router.push({ pathname: "/order/[id]", params: { id: o.id } })} />,
+        empty:
+          pending.length > 0 ? null : count === 0 ? (
+            <Empty icon={ReceiptText} title="No orders yet" body="Orders you take will show up here.">
+              <Button onPress={() => router.navigate("/salesman")}>Take an order</Button>
+            </Empty>
+          ) : (
+            <NoMatch>No orders match your search.</NoMatch>
+          ),
+      }}
+    >
+      {pending.length > 0 && (
+        <View style={{ gap: space.s }}>
           {pending.map((o) => (
             <Waiting key={o.id} order={o} />
           ))}
         </View>
-      }
-      ListEmptyComponent={
-        pending.length > 0 ? undefined : count === 0 ? (
-          <Empty icon={ReceiptText} title="No orders yet" body="Orders you take will show up here.">
-            <Button onPress={() => router.navigate("/salesman")}>Take an order</Button>
-          </Empty>
-        ) : (
-          <Txt tone="muted" style={{ textAlign: "center", paddingVertical: 30 }}>
-            No orders match your search.
-          </Txt>
-        )
-      }
-      renderItem={({ item }) => <Sent order={item} onPress={() => router.push({ pathname: "/order/[id]", params: { id: item.id } })} />}
-    />
+      )}
+    </Page>
   );
 }
 
 function Sent({ order: o, onPress }: { order: OrderRow; onPress: () => void }) {
   return (
-    <Card onPress={onPress} label={`Order for ${o.client_name}`}>
-      <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-        <Txt size={15} bold style={{ flex: 1 }}>
-          {o.client_name}
-        </Txt>
+    <Card onPress={onPress} label={`Order for ${o.client_name}`} style={{ gap: space.s }}>
+      <Row style={{ alignItems: "flex-start" }}>
+        <View style={{ flex: 1 }}>
+          <Txt bold>{o.client_name}</Txt>
+          <Txt kind="caption" tone="secondary">
+            {formatDateTime(o.created_at)}
+          </Txt>
+        </View>
+        <Txt bold>{formatRs(o.total)}</Txt>
+      </Row>
+      <Row style={{ flexWrap: "wrap", justifyContent: "space-between" }}>
         <OrderPill status={o.status} />
+        {o.status !== "delivered" && o.status !== "cancelled" && <DeliveryDayLine date={o.expected_delivery_date} status={o.status} />}
       </Row>
-      <Row style={{ marginTop: 4, marginBottom: 3 }}>
-        <Txt size={12.5} tone="muted">
-          {formatDateTime(o.created_at)}
-        </Txt>
-        <Txt size={12.5} bold>
-          {formatRs(o.total)}
-        </Txt>
-      </Row>
-      <DeliveryDayLine date={o.expected_delivery_date} status={o.status} />
     </Card>
   );
 }
@@ -96,38 +94,34 @@ function Sent({ order: o, onPress }: { order: OrderRow; onPress: () => void }) {
 function Waiting({ order: o }: { order: PendingOrder }) {
   const c = useColors();
   return (
-    <Card style={{ borderColor: o.error ? c.late : c.accent, borderStyle: "dashed" }}>
-      <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-        <Txt size={15} bold style={{ flex: 1 }}>
-          {o.client_name}
-        </Txt>
-        <Pill tone={o.error ? "neutral" : "soft"}>{o.error ? "Not sent" : "Waiting to send"}</Pill>
-      </Row>
-      <Row style={{ marginTop: 4, marginBottom: 3 }}>
-        <Txt size={12.5} tone="muted">
-          {formatDateTime(o.created_offline_at)}
-        </Txt>
-        <Txt size={12.5} bold>
-          {formatRs(orderTotal(o))}
-        </Txt>
-      </Row>
-      <DeliveryDayLine date={o.expected_delivery_date} status="placed" />
-      <View style={{ marginTop: 9, paddingTop: 9, borderTopWidth: 1, borderTopColor: c.line }}>
-        {o.items.map((i) => (
-          <Txt key={i.product_id} size={13} tone="muted">
-            {i.product_name} × {i.quantity}
+    <Card style={{ borderColor: o.error ? c.late : c.secondary, borderStyle: "dashed", gap: space.s }}>
+      <Row style={{ alignItems: "flex-start" }}>
+        <View style={{ flex: 1 }}>
+          <Txt bold>{o.client_name}</Txt>
+          <Txt kind="caption" tone="secondary">
+            {formatDateTime(o.created_offline_at)}
           </Txt>
-        ))}
-      </View>
+        </View>
+        <Txt bold>{formatRs(orderTotal(o))}</Txt>
+      </Row>
+      <Txt kind="caption" tone="secondary">
+        {o.items.map((i) => `${i.quantity} × ${i.product_name}`).join("\n")}
+      </Txt>
+      <Row style={{ flexWrap: "wrap", justifyContent: "space-between" }}>
+        <Pill tone={o.error ? "late" : "neutral"} icon={CloudOff}>
+          {o.error ? "Not sent" : "Waiting to send"}
+        </Pill>
+        <DeliveryDayLine date={o.expected_delivery_date} status="placed" />
+      </Row>
       {o.error && (
-        <View style={{ marginTop: 10, gap: 10 }}>
-          <Banner kind="late">{o.error}</Banner>
+        <>
+          <Txt tone="late">{o.error}</Txt>
           <Row>
-            <Button small onPress={() => void sendOrders(true)}>
+            <Button style={{ flex: 1 }} kind="outline" onPress={() => void sendOrders(true)}>
               Send again
             </Button>
             <Button
-              small
+              style={{ flex: 1 }}
               kind="outline"
               onPress={async () => {
                 if (!(await confirm("Remove this order from the phone?", "Remove", "It was never sent, so the office won't have it."))) return;
@@ -138,7 +132,7 @@ function Waiting({ order: o }: { order: PendingOrder }) {
               Remove
             </Button>
           </Row>
-        </View>
+        </>
       )}
     </Card>
   );

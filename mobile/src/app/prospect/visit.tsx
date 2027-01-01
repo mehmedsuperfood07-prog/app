@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import { CLIENT_SUBTYPE_LABELS, CLIENT_SUBTYPES } from "@shared/constants";
 import { addDaysToISODate, todayPakistanISO } from "@shared/format";
 import { useProspects } from "@/lib/use-prospects";
@@ -9,7 +10,9 @@ import { PERSON_ROLES, RESULTS, saveVisit } from "@/lib/prospects";
 import type { Place } from "@/lib/types";
 import { toast } from "@/ui/dialogs";
 import { Chip, DayInput, Select } from "@/ui/inputs";
-import { Back, Banner, Button, Field, Labelled, Page, Row, Section, Title } from "@/ui/kit";
+import { Back, Banner, Button, Field, Labelled, Row, Section, Title } from "@/ui/kit";
+import { Page } from "@/ui/page";
+import { space } from "@/ui/theme";
 
 export default function VisitForm() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -80,18 +83,18 @@ export default function VisitForm() {
   const areas = [...copy.areas].sort((a, b) => Number(b.mine) - Number(a.mine));
   return (
     <Page
+      back={<Back label={store?.name ?? "Prospects"} home="/salesman/prospects" />}
+      head={<Title title={store ? "Add visit" : "New visit"} subtitle={store ? undefined : "A store that isn't a customer yet"} />}
       footer={
-        <>
-          {error && <Banner>{error}</Banner>}
-          <Button onPress={save} busy={saving} style={error ? { marginTop: 10 } : undefined}>
+        <View style={{ gap: space.s }}>
+          {error && <Banner kind="late">{error}</Banner>}
+          <Button onPress={save} busy={saving}>
             {saving ? "Saving…" : "Save visit"}
           </Button>
-        </>
+        </View>
       }
     >
-      <Back label={store?.name ?? "Prospects"} home="/salesman/prospects" />
-      <Title title={store ? "Add visit" : "New visit"} subtitle={store ? undefined : "A store that isn't a customer yet"} />
-      <Section title="Store">
+      <Section title={store ? "Correct the store's details" : "Store"} closed={!!store}>
         <Field label="Store name" value={f.name} onChangeText={(name) => set({ name })} autoCapitalize="words" />
         <Select
           label="Area"
@@ -113,7 +116,7 @@ export default function VisitForm() {
         <Field label="Phone" value={f.phone} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" />
       </Section>
       <Section title="What came of it">
-        <Row style={{ flexWrap: "wrap", gap: 8 }}>
+        <Row style={{ flexWrap: "wrap" }}>
           {RESULTS.map((r) => (
             <Chip key={r.key} on={f.result === r.key} onPress={() => set({ result: r.key })}>
               {r.label}
@@ -123,7 +126,7 @@ export default function VisitForm() {
         <Labelled label="Next visit (if any)">
           <DayInput value={f.next_visit} min={today} onChange={(next_visit) => set({ next_visit })} empty="No date chosen" />
         </Labelled>
-        <Row style={{ flexWrap: "wrap", gap: 8 }}>
+        <Row style={{ flexWrap: "wrap" }}>
           {(
             [
               ["Tomorrow", 1],
