@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { useSyncExternalStore, type ComponentRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { radius, useColors, useDark } from "@/ui/theme";
 
@@ -27,6 +27,27 @@ const useFrontPage = () =>
     () => front,
   );
 
+// expo-blur 58 forgets the strength each time it is given a page to blur, and falls back to a weak
+// one that leaves the text behind readable. So the strength is sent once more, a hair different,
+// after each new page.
+function Blur({ behind, dark, corner }: { behind: BlurTarget; dark: boolean; corner: number }) {
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    const soon = setTimeout(() => setAgain((n) => n + 1), 60);
+    return () => clearTimeout(soon);
+  }, [behind]);
+  return (
+    <BlurView
+      blurTarget={behind}
+      blurMethod="dimezisBlurViewSdk31Plus"
+      intensity={again % 2 ? 40 : 39.9}
+      blurReductionFactor={0.6}
+      tint={dark ? "dark" : "light"}
+      style={[StyleSheet.absoluteFill, { borderRadius: corner }]}
+    />
+  );
+}
+
 export function Glass({
   children,
   style,
@@ -47,7 +68,7 @@ export function Glass({
   return (
     <View style={[{ borderRadius: corner, overflow: "hidden" }, style]}>
       {BLURS && behind && (
-        <BlurView blurTarget={behind} blurMethod="dimezisBlurViewSdk31Plus" intensity={40} blurReductionFactor={1} tint={dark ? "dark" : "light"} style={[StyleSheet.absoluteFill, { borderRadius: corner }]} />
+        <Blur behind={behind} dark={dark} corner={corner} />
       )}
       {/* Enough of the surface's own colour that text on it reads at 4.5:1 or better over anything.
           Green text is the exception: put it on a tint or a surface, never straight on the glass. */}
