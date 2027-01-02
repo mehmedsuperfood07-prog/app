@@ -86,8 +86,10 @@ export function Page<T>({
           )}
         </BlurTargetView>
 
-        {/* Behind the phone's clock, so the page never runs into it. */}
-        <Glass flat target={target} corner={0} style={{ position: "absolute", top: 0, left: 0, right: 0, height: edge.top }} />
+        {/* Behind the phone's clock once the page is scrolled, so the page never runs into it. */}
+        <Animated.View style={{ position: "absolute", top: 0, left: 0, right: 0, height: edge.top, pointerEvents: "none", opacity: y.interpolate({ inputRange: [0, space.s], outputRange: [0, 1], extrapolate: "clamp" }) }}>
+          <Glass flat target={target} corner={0} style={{ flex: 1 }} />
+        </Animated.View>
         {back && <View style={{ position: "absolute", top, left: space.m, right: space.m, flexDirection: "row" }}>{back}</View>}
         {tools && (
           <Animated.View

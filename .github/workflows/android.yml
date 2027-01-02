@@ -32,7 +32,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Side by side: the file for staff phones, and (test app only) the virtual phone's copy. That one
+  # has a computer's processor (x86_64), which no staff phone has.
   build:
+    strategy:
+      matrix:
+        copy: ${{ fromJSON(inputs.target == 'live' && '["phones"]' || '["phones", "virtual"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: ${{ inputs.target || 'test' }}
@@ -86,15 +91,11 @@ jobs:
 
       # useLegacyPackaging compresses the engine inside the file, which makes it less than half
       # the size to send and download. The phone unpacks it when it installs the app.
-      # The virtual phone has a computer's processor (x86_64), which no staff phone has, so it
-      # gets a copy of its own from the same code.
       - name: Build the test app
         if: env.APP_VARIANT == 'test'
         working-directory: mobile/android
         run: |
-          ./gradlew :app:assembleRelease --no-daemon -Pexpo.useLegacyPackaging=true -PreactNativeArchitectures=x86_64
-          mkdir -p ../virtual && cp app/build/outputs/apk/release/app-release.apk ../virtual/mehmed-virtual.apk
-          ./gradlew :app:assembleRelease --no-daemon -Pexpo.useLegacyPackaging=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          ./gradlew :app:assembleRelease --no-daemon -Pexpo.useLegacyPackaging=true -PreactNativeArchitectures=${{ matrix.copy == 'virtual' && 'x86_64' || 'arm64-v8a,armeabi-v7a' }}
 
       - name: Build the live app, signed with the company's key
         if: env.APP_VARIANT == 'live'
@@ -113,6 +114,7 @@ jobs:
           ./gradlew :app:bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
       - name: Look at what was built
+        if: matrix.copy == 'phones'
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk "out/mehmed-$APP_VARIANT.apk"
@@ -132,6 +134,7 @@ jobs:
           if [ "$APP_VARIANT" = live ] && [ "$signed" != "$want" ]; then echo "::error::Signed with the wrong key."; exit 1; fi
 
       - uses: actions/upload-artifact@v4
+        if: matrix.copy == 'phones'
         with:
           name: mehmed-${{ env.APP_VARIANT }}
           path: mobile/out
@@ -139,10 +142,10 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
-        if: env.APP_VARIANT == 'test'
+        if: matrix.copy == 'virtual'
         with:
           name: virtual-phone-copy
-          path: mobile/virtual
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 1
           if-no-files-found: error
 
@@ -178,7 +181,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-front emulated
-          script: node mobile/scripts/try-on-phone.mjs out/mehmed-virtual.apk
+          script: node mobile/scripts/try-on-phone.mjs out/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:

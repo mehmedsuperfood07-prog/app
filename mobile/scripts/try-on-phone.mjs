@@ -169,6 +169,16 @@ try {
       await tap("Orders");
       await see("Waiting to send", 20);
     });
+    // Pictures only: glass over a scrolled page, and the dark look.
+    sh("input", "swipe", "500", "1500", "500", "900", "400");
+    await wait(1500);
+    shot("orders-scrolled");
+    sh("cmd", "uimode", "night", "yes");
+    await wait(3000);
+    shot("orders-dark");
+    sh("cmd", "uimode", "night", "no");
+    await wait(2000);
+
     // Off this virtual phone before the internet comes back: nothing is placed on the server.
     // The sign-in and the saved order go together.
     sh("pm", "clear", APP);

@@ -47,7 +47,7 @@ export function Glass({
   return (
     <View style={[{ borderRadius: corner, overflow: "hidden" }, style]}>
       {BLURS && behind && (
-        <BlurView blurTarget={behind} blurMethod="dimezisBlurViewSdk31Plus" intensity={32} blurReductionFactor={2} tint={dark ? "dark" : "light"} style={[StyleSheet.absoluteFill, { borderRadius: corner }]} />
+        <BlurView blurTarget={behind} blurMethod="dimezisBlurViewSdk31Plus" intensity={40} blurReductionFactor={1} tint={dark ? "dark" : "light"} style={[StyleSheet.absoluteFill, { borderRadius: corner }]} />
       )}
       {/* Enough of the surface's own colour that text on it reads at 4.5:1 or better over anything.
           Green text is the exception: put it on a tint or a surface, never straight on the glass. */}
